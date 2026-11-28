@@ -29,13 +29,15 @@ time{color:inherit}.upcoming em{background:#cce6bf;color:#16362c}
 .location{display:inline-block;background:#deefd7;color:#173e26;border-radius:8px;padding:4px 9px;font-size:15px;font-weight:750;line-height:1.35}
 .current .location{background:#e3f5d5;color:#123421}
 article .lesson-head em{float:none;margin-left:auto}
+.group-filter{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:600}.group-filter select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 14px;min-height:44px}
 </style>
 <main><header><small>МГЭИ · А61МФ1</small><h1>Расписание</h1><div id="note"></div></header>
 <nav aria-label="Режим просмотра"><button id="today">Сегодня</button><button id="tomorrow">Завтра</button><button id="week">Неделя</button></nav>
+<label class="group-filter">Подгруппа <select id="subgroup"><option value="all">Все</option><option value="1">1-я</option><option value="2">2-я</option></select></label>
 <div class="controls"><button aria-label="Предыдущая неделя" id="prev">←</button><strong id="range"></strong><button id="next" aria-label="Следующая неделя">→</button></div>
 <div id="days" class="days"></div><section id="list" aria-live="polite"></section></main>
 <script>
-const demo = null;
+
 const by=id=>document.getElementById(id);
 const fmt=(d,options)=>d.toLocaleDateString('ru-RU',{...options,timeZone:'UTC'});
 const key=d=>d.toISOString().slice(0,10);
@@ -53,22 +55,60 @@ by('prev').onclick=()=>select(shift(chosen,-7),whole);
 by('next').onclick=()=>select(shift(chosen,7),whole);
 let visibleWeek={}, visibleMonday=null;
 const weekCache=new Map();
+function readLocal(name){
+ try{return JSON.parse(localStorage.getItem('a61mf1:'+name))}catch{return null}
+}
+function saveLocal(name,value){
+ try{localStorage.setItem('a61mf1:'+name,JSON.stringify(value))}catch{}
+}
+const subgroup=by('subgroup');
+subgroup.value=readLocal('subgroup') || 'all';
+subgroup.onchange=()=>{saveLocal('subgroup',subgroup.value);render()};
+function matchesGroup(row){
+ if(subgroup.value==='all')return true;
+ const groups=[...row.matchAll(/(?:^|[^0-9])([12])\s*п\s*\/\s*гр/gi)].map(m=>m[1]);
+ return !groups.length || groups.includes(subgroup.value);
+}
+function countdown(ms){
+ const minutes=Math.ceil(ms/60000);
+ if(minutes<60)return 'Через '+minutes+' мин';
+ if(minutes<1440)return 'Через '+Math.floor(minutes/60)+' ч'+(minutes%60?' '+minutes%60+' мин':'');
+ return 'Следующая · '+Math.floor(minutes/1440)+' дн.';
+}
 function getWeek(monday){
  const id=key(monday), cached=weekCache.get(id);
  if(cached && Date.now()-cached.at<120000)return cached.promise;
  const promise=fetch('/api/week?date='+id).then(async res=>{
   const data=await res.json();
   if(!res.ok)throw Error(data.error||'Ошибка загрузки');
-  return data;
+  return {data,at:Date.now(),offline:false};
  });
  weekCache.set(id,{at:Date.now(),promise});
  promise.catch(()=>{if(weekCache.get(id)?.promise===promise)weekCache.delete(id)});
  return promise;
 }
+async function weekData(monday){
+ const id=key(monday);
+ try {
+  const record=await getWeek(monday);
+  return {...record,offline:!navigator.onLine};
+ }catch(error){
+  const saved=readLocal('weeks')?.[id];
+  if(saved)return {...saved,offline:true};
+  throw error;
+ }
+}
+function remember(id,record){
+ const weeks=readLocal('weeks') || {};
+ delete weeks[id];
+ weeks[id]={at:record.at,data:record.data};
+ saveLocal('weeks',Object.fromEntries(Object.entries(weeks).slice(-6)));
+}
 function firstFuture(data,now){
  let first=Infinity;
  for(const [day,rows] of Object.entries(data)){
   for(const row of rows){
+   if(!matchesGroup(row))continue;
    const start=interval(day,row)?.[0];
    if(start>now && start<first)first=start;
   }
@@ -81,7 +121,7 @@ async function nearestVisibleStart(monday,data,now){
  const localDay=minskToday();
  const currentMonday=shift(localDay,-((localDay.getUTCDay()+6)%7));
  for(let week=currentMonday;week<monday;week=shift(week,7)){
-  const earlier=await getWeek(week);
+  const earlier=(await weekData(week)).data;
   if(firstFuture(earlier,now)<candidate)return Infinity;
  }
  return candidate;
@@ -112,7 +152,7 @@ async function updateStatus(){
   card.className=state;
   const badge=card.querySelector('em');
   badge.hidden=!state;
-  badge.textContent=state==='current'?'Сейчас':state==='upcoming'?'Следующая':'';
+  badge.textContent=state==='current'?'Сейчас':state==='upcoming'?countdown(start-now):'';
  }
 }
 function tick(){
@@ -133,12 +173,15 @@ async function render(){
  for(const d of dates){const b=tag(by('days'),'button',fmt(d,{weekday:'short'}));tag(b,'b',d.getUTCDate());b.setAttribute('aria-pressed',!whole&&key(d)===key(chosen));b.onclick=()=>select(d)}
  const list=by('list');list.textContent='Загружаю расписание…';
  try{
- const data=await getWeek(monday);
+ const record=await weekData(monday);
+ const data=record.data;
  if(token!==serial)return;
+ if(!record.offline)remember(key(monday),record);
+ by('note').textContent=record.offline?'Сохранённое расписание · '+new Date(record.at).toLocaleString('ru-RU',{timeZone:'Europe/Minsk',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
  list.replaceChildren();
  for(const d of whole?dates:[chosen]){
  tag(list,'h2',fmt(d,{weekday:'long',day:'numeric',month:'long'}));
- const rows=data[key(d)];
+ const rows=data[key(d)]?.filter(matchesGroup);
  if(!rows?.length)tag(list,'p',rows?'Пар нет.':'За этот день данных нет.');
  for(const row of rows||[]){
   const [time,subject,...details]=row.split(' · ');
@@ -162,8 +205,10 @@ async function render(){
  }
  }
  visibleMonday=monday;visibleWeek=data;updateStatus();
- }catch(e){if(token!==serial)return;list.textContent=e.message+' ';tag(list,'button','Повторить').onclick=render}
+ }catch(e){if(token!==serial)return;by('note').textContent='';list.textContent='Не удалось загрузить неделю. ';tag(list,'button','Повторить').onclick=render;
+ const saved=Object.keys(readLocal('weeks') || {}).pop();
+ if(saved && saved!==key(monday))tag(list,'button','Последняя сохранённая неделя').onclick=()=>select(new Date(saved+'T00:00:00Z'),true)}
 }
-if(demo)by('note').textContent='Пример из сохранённого расписания · 23–29 ноября 2026';
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/schedule-worker.js').catch(()=>{});
 render();
 </script></html>

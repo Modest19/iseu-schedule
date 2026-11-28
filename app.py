@@ -19,6 +19,31 @@ def timetable(monday, period):
     return json.dumps({d.isoformat(): lessons for d, lessons in days.items()}, ensure_ascii=False).encode()
 
 
+# Keep the app shell available when a previously opened Mini App loses connectivity.
+WORKER = b"""
+const cacheName = 'a61mf1-shell-v1';
+self.addEventListener('install', event => {
+  event.waitUntil(caches.open(cacheName).then(cache => cache.add('/')).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
+self.addEventListener('fetch', event => {
+  const url = new URL(event.request.url);
+  if (event.request.mode !== 'navigate' || url.origin !== self.location.origin || url.pathname !== '/') return;
+  event.respondWith((async () => {
+    const cache = await caches.open(cacheName);
+    try {
+      const response = await fetch(event.request);
+      if (!response.ok) throw Error('Unavailable');
+      await cache.put('/', response.clone());
+      return response;
+    } catch {
+      return await cache.match('/') || Response.error();
+    }
+  })());
+});
+"""
+
+
 def app(env, start):
     path = env["PATH_INFO"]
     status = "200 OK"
@@ -26,6 +51,9 @@ def app(env, start):
     if path == "/":
         mime = "text/html"
         body = (ROOT / "index.html").read_bytes()
+    elif path == "/schedule-worker.js":
+        mime = "application/javascript"
+        body = WORKER
     elif path == "/api/week":
         try:
             monday = date.fromisoformat(parse_qs(env["QUERY_STRING"]).get("date", [""])[0])
