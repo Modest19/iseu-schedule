@@ -25,6 +25,10 @@ article.upcoming{background:var(--next);border:2px solid #689852}
 article em{float:right;font:650 13px system-ui;padding:3px 8px;border-radius:12px;background:#ffffff30}
 time{color:inherit}.upcoming em{background:#cce6bf;color:#16362c}
 @media(prefers-color-scheme:dark){:root{--paper:#101b16;--ink:#e6eee6;--card:#1c2a22;--line:#34493a;--next:#25432c;--leaf:#176144}}
+.lesson-head{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px}
+.location{display:inline-block;background:#deefd7;color:#173e26;border-radius:8px;padding:4px 9px;font-size:15px;font-weight:750;line-height:1.35}
+.current .location{background:#e3f5d5;color:#123421}
+article .lesson-head em{float:none;margin-left:auto}
 </style>
 <main><header><small>МГЭИ · А61МФ1</small><h1>Расписание</h1><div id="note"></div></header>
 <nav aria-label="Режим просмотра"><button id="today">Сегодня</button><button id="tomorrow">Завтра</button><button id="week">Неделя</button></nav>
@@ -82,6 +86,12 @@ async function nearestVisibleStart(monday,data,now){
  }
  return candidate;
 }
+function roomLabel(raw){
+ const parts=raw.replace(/^\s*ауд\.\s*/i,'').split(',').map(s=>s.trim());
+ const room=parts.shift();
+ const buildings=parts.filter(Boolean).map(s=>s.replace(/^[КK]\s*(\d+)$/i,'Корпус $1'));
+ return [room && 'Ауд. '+room,...buildings].filter(Boolean).join(' · ');
+}
 function interval(day,row){
  const match=/^(\d{1,2}):(\d{2})\s*[-–—]\s*(\d{1,2}):(\d{2})/.exec(row);
  if(!match)return null;
@@ -130,7 +140,26 @@ async function render(){
  tag(list,'h2',fmt(d,{weekday:'long',day:'numeric',month:'long'}));
  const rows=data[key(d)];
  if(!rows?.length)tag(list,'p',rows?'Пар нет.':'За этот день данных нет.');
- for(const row of rows||[]){const [time,subject,...details]=row.split(' · ');const card=tag(list,'article','');const span=interval(key(d),row);if(span){[card.dataset.start,card.dataset.end]=span;tag(card,'em','')}tag(card,'time',time);tag(card,'strong',subject);if(details.length)tag(card,'p',details.join(' · '))}
+ for(const row of rows||[]){
+  const [time,subject,...details]=row.split(' · ');
+  const card=tag(list,'article','');
+  const head=tag(card,'div','');
+  head.className='lesson-head';
+  tag(head,'time',time);
+  const locationIndex=details.findIndex(value=>/^ауд\./i.test(value.trim()));
+  if(locationIndex>=0){
+   const raw=details.splice(locationIndex,1)[0];
+   const location=roomLabel(raw);
+   if(location)tag(head,'span',location).className='location';
+  }
+  const span=interval(key(d),row);
+  if(span){
+   [card.dataset.start,card.dataset.end]=span;
+   tag(head,'em','').hidden=true;
+  }
+  tag(card,'strong',subject);
+  if(details.length)tag(card,'p',details.join(' · '));
+ }
  }
  visibleMonday=monday;visibleWeek=data;updateStatus();
  }catch(e){if(token!==serial)return;list.textContent=e.message+' ';tag(list,'button','Повторить').onclick=render}
