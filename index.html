@@ -42,6 +42,7 @@ const by=id=>document.getElementById(id);
 const fmt=(d,options)=>d.toLocaleDateString('ru-RU',{...options,timeZone:'UTC'});
 const key=d=>d.toISOString().slice(0,10);
 const shift=(d,n)=>new Date(d.getTime()+86400000*n);
+const mondayOf=d=>shift(d,-((d.getUTCDay()+6)%7));
 function minskToday(){const localDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Minsk'}).format(new Date());
 return new Date(localDate+'T00:00:00Z')}
 let today=minskToday();
@@ -51,8 +52,8 @@ function select(d,all=false){chosen=d;whole=all;render()}
 by('today').onclick=()=>select(today);
 by('tomorrow').onclick=()=>select(shift(today,1));
 by('week').onclick=()=>select(chosen,true);
-by('prev').onclick=()=>select(shift(chosen,-7),whole);
-by('next').onclick=()=>select(shift(chosen,7),whole);
+by('prev').onclick=()=>select(shift(mondayOf(chosen),-7),whole);
+by('next').onclick=()=>select(shift(mondayOf(chosen),7),whole);
 let visibleWeek={}, visibleMonday=null;
 const weekCache=new Map();
 function readLocal(name){
@@ -119,7 +120,7 @@ async function nearestVisibleStart(monday,data,now){
  const candidate=firstFuture(data,now);
  if(!Number.isFinite(candidate))return Infinity;
  const localDay=minskToday();
- const currentMonday=shift(localDay,-((localDay.getUTCDay()+6)%7));
+ const currentMonday=mondayOf(localDay);
  for(let week=currentMonday;week<monday;week=shift(week,7)){
   const earlier=(await weekData(week)).data;
   if(firstFuture(earlier,now)<candidate)return Infinity;
@@ -165,7 +166,7 @@ function tick(){
 setInterval(tick,15000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
 async function render(){
- const token=++serial, monday=shift(chosen,-((chosen.getUTCDay()+6)%7));
+ const token=++serial, monday=mondayOf(chosen);
  const dates=Array.from({length:7},(_,i)=>shift(monday,i));
  by('range').textContent=fmt(monday,{day:'numeric',month:'short'})+' — '+fmt(dates[6],{day:'numeric',month:'short',year:'numeric'});
  for(const [id,active] of [['today',!whole&&key(chosen)===key(today)],['tomorrow',!whole&&key(chosen)===key(shift(today,1))],['week',whole]])by(id).setAttribute('aria-pressed',active);
