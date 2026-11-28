@@ -61,7 +61,7 @@ header::after{pointer-events:none}:root[data-theme="white"] header::after{border
 @media(prefers-color-scheme:dark){:root[data-theme="teal"]{--paper:#102324;--card:#1b3031;--ink:#e4f5f3;--line:#385657;--next:#244344}:root[data-theme="berry"]{--paper:#261820;--card:#36232d;--ink:#fbeaf1;--line:#57404b;--next:#502f40}}
 </style>
 <style>
-.hw{margin-top:10px;border-radius:10px;padding:4px 10px;min-height:36px;font-size:14px}
+.lesson-title{position:relative;padding-right:36px}.lesson-title .hw{position:absolute;right:-3px;top:50%;transform:translateY(-50%);width:34px;height:28px;min-height:0;margin:0;padding:0;border:0;background:transparent;color:inherit;font:650 11px system-ui;opacity:.68}.hw[data-state="saved"]::after{content:"";display:inline-block;width:5px;height:5px;border-radius:50%;margin-left:2px;vertical-align:super;background:currentColor}.lesson-title .hw:focus-visible,.lesson-title .hw[data-state="saved"]{opacity:1}
 #homework{width:min(92vw,430px);box-sizing:border-box;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:20px;padding:20px}
 #homework::backdrop{background:#0008}#homework h2{margin:0}#hw-text{display:block;width:100%;margin:10px 0;padding:10px;font:inherit;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:10px;min-height:100px}
 .hw-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}#hw-save{background:var(--leaf);color:white}
@@ -193,8 +193,12 @@ function interval(day,row){
 }
 const hwDialog=by('homework');
 let activeHomework='';
-function homeworkLabel(note){
- return note ? (note.done?'✓ ДЗ выполнено':'ДЗ · '+note.text.slice(0,45)+(note.text.length>45?'…':'')) : '+ ДЗ';
+function markHomework(btn,note){
+ btn.textContent=note?.done?'ДЗ ✓':'ДЗ';
+ btn.dataset.state=note?(note.done?'done':'saved'):'empty';
+ const label=note?(note.done?'Выполненное ДЗ':'Открыть ДЗ'):'Добавить ДЗ';
+ btn.title=label;
+ btn.setAttribute('aria-label',label+' · '+btn.dataset.subject);
 }
 function writeHomework(note){
  try{
@@ -202,7 +206,7 @@ function writeHomework(note){
   if(note)localStorage.setItem(key,JSON.stringify(note));else localStorage.removeItem(key);
  }catch{by('hw-error').textContent='Не удалось сохранить изменение на устройстве.';return}
  for(const btn of document.querySelectorAll('.hw')){
-  if(btn.dataset.key===activeHomework)btn.textContent=homeworkLabel(note);
+  if(btn.dataset.key===activeHomework)markHomework(btn,note);
  }
  hwDialog.close();
 }
@@ -215,8 +219,9 @@ by('hw-close').onclick=()=>hwDialog.close();
 by('hw-delete').onclick=()=>writeHomework(null);
 function homeworkButton(card,day,row){
  const key='hw:'+JSON.stringify([day,row]);
- const btn=tag(card,'button',homeworkLabel(readLocal(key)));
- btn.className='hw';btn.dataset.key=key;
+ const btn=tag(card,'button','');
+ btn.className='hw';btn.dataset.key=key;btn.dataset.subject=row.split(' · ')[1];
+ markHomework(btn,readLocal(key));
  btn.onclick=()=>{
   activeHomework=key;
   const saved=readLocal(key);
@@ -246,9 +251,10 @@ function lessonCard(parent,day,row){
    [card.dataset.start,card.dataset.end]=span;
    tag(head,'em','').hidden=true;
   }
-  tag(card,'strong',subject);
+  const title=tag(card,'div','');title.className='lesson-title';
+  tag(title,'strong',subject);
+  homeworkButton(title,day,row);
   if(details.length)tag(card,'p',details.join(' · '));
- homeworkButton(card,day,row);
  return card;
 }
 async function afterDay(now,version,sequence){
