@@ -47,7 +47,41 @@ by('tomorrow').onclick=()=>select(shift(today,1));
 by('week').onclick=()=>select(chosen,true);
 by('prev').onclick=()=>select(shift(chosen,-7),whole);
 by('next').onclick=()=>select(shift(chosen,7),whole);
-let visibleWeek={};
+let visibleWeek={}, visibleMonday=null;
+const weekCache=new Map();
+function getWeek(monday){
+ const id=key(monday), cached=weekCache.get(id);
+ if(cached && Date.now()-cached.at<120000)return cached.promise;
+ const promise=fetch('/api/week?date='+id).then(async res=>{
+  const data=await res.json();
+  if(!res.ok)throw Error(data.error||'Ошибка загрузки');
+  return data;
+ });
+ weekCache.set(id,{at:Date.now(),promise});
+ promise.catch(()=>{if(weekCache.get(id)?.promise===promise)weekCache.delete(id)});
+ return promise;
+}
+function firstFuture(data,now){
+ let first=Infinity;
+ for(const [day,rows] of Object.entries(data)){
+  for(const row of rows){
+   const start=interval(day,row)?.[0];
+   if(start>now && start<first)first=start;
+  }
+ }
+ return first;
+}
+async function nearestVisibleStart(monday,data,now){
+ const candidate=firstFuture(data,now);
+ if(!Number.isFinite(candidate))return Infinity;
+ const localDay=minskToday();
+ const currentMonday=shift(localDay,-((localDay.getUTCDay()+6)%7));
+ for(let week=currentMonday;week<monday;week=shift(week,7)){
+  const earlier=await getWeek(week);
+  if(firstFuture(earlier,now)<candidate)return Infinity;
+ }
+ return candidate;
+}
 function interval(day,row){
  const match=/^(\d{1,2}):(\d{2})\s*[-–—]\s*(\d{1,2}):(\d{2})/.exec(row);
  if(!match)return null;
@@ -55,10 +89,13 @@ function interval(day,row){
  const minutes=(h,m)=>(Number(h)*60+Number(m))*60000;
  return [midnight+minutes(match[1],match[2]),midnight+minutes(match[3],match[4])];
 }
-function updateStatus(){
- const now=Date.now();
- const future=Object.entries(visibleWeek).flatMap(([day,rows])=>rows.map(row=>interval(day,row)?.[0])).filter(t=>t>now);
- const next=Math.min(...future);
+let lastCheck=0;
+async function updateStatus(){
+ if(!visibleMonday)return;
+ const sequence=++lastCheck, version=serial, now=Date.now();
+ let next=Infinity;
+ try{next=await nearestVisibleStart(visibleMonday,visibleWeek,now)}catch{}
+ if(sequence!==lastCheck || version!==serial)return;
  for(const card of document.querySelectorAll('article[data-start]')){
   const start=Number(card.dataset.start),end=Number(card.dataset.end);
   const state=start<=now&&now<end?'current':start===next?'upcoming':'';
@@ -86,8 +123,7 @@ async function render(){
  for(const d of dates){const b=tag(by('days'),'button',fmt(d,{weekday:'short'}));tag(b,'b',d.getUTCDate());b.setAttribute('aria-pressed',!whole&&key(d)===key(chosen));b.onclick=()=>select(d)}
  const list=by('list');list.textContent='Загружаю расписание…';
  try{
- let data=demo;
- if(!demo){const res=await fetch('/api/week?date='+key(monday));data=await res.json();if(!res.ok)throw Error(data.error||'Ошибка загрузки')}
+ const data=await getWeek(monday);
  if(token!==serial)return;
  list.replaceChildren();
  for(const d of whole?dates:[chosen]){
@@ -96,7 +132,7 @@ async function render(){
  if(!rows?.length)tag(list,'p',rows?'Пар нет.':'За этот день данных нет.');
  for(const row of rows||[]){const [time,subject,...details]=row.split(' · ');const card=tag(list,'article','');const span=interval(key(d),row);if(span){[card.dataset.start,card.dataset.end]=span;tag(card,'em','')}tag(card,'time',time);tag(card,'strong',subject);if(details.length)tag(card,'p',details.join(' · '))}
  }
- visibleWeek=data;updateStatus();
+ visibleMonday=monday;visibleWeek=data;updateStatus();
  }catch(e){if(token!==serial)return;list.textContent=e.message+' ';tag(list,'button','Повторить').onclick=render}
 }
 if(demo)by('note').textContent='Пример из сохранённого расписания · 23–29 ноября 2026';
