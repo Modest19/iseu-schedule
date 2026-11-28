@@ -1,0 +1,2 @@
+lxml>=5,<8
+waitress>=3,<4

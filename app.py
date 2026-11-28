@@ -1,0 +1,50 @@
+import json
+import os
+from datetime import date, timedelta
+from functools import lru_cache
+from pathlib import Path
+from time import monotonic
+from urllib.parse import parse_qs
+
+from source import DEFAULT, Schedule, SourceError
+
+ROOT = Path(__file__).resolve().parent
+
+
+@lru_cache(maxsize=48)
+def timetable(monday, period):
+    days = Schedule().week(DEFAULT, monday)
+    if any(not monday <= d < monday + timedelta(days=7) for d in days):
+        raise SourceError("Сайт вернул расписание другой недели.")
+    return json.dumps({d.isoformat(): lessons for d, lessons in days.items()}, ensure_ascii=False).encode()
+
+
+def app(env, start):
+    path = env["PATH_INFO"]
+    status = "200 OK"
+    mime = "application/json"
+    if path == "/":
+        mime = "text/html"
+        body = (ROOT / "index.html").read_bytes()
+    elif path == "/api/week":
+        try:
+            monday = date.fromisoformat(parse_qs(env["QUERY_STRING"]).get("date", [""])[0])
+            if monday.weekday() or abs((monday - date.today()).days) > 365:
+                raise ValueError()
+        except ValueError:
+            status, body = "400 Bad Request", b"{}"
+        else:
+            try:
+                body = timetable(monday, int(monotonic() // 120))
+            except Exception as exc:
+                msg = str(exc) if isinstance(exc, SourceError) else "Не удалось получить расписание с сайта института."
+                status, body = "503 Service Unavailable", json.dumps({"error": msg}).encode()
+    else:
+        status, body = "404 Not Found", b"{}"
+    start(status, [("Content-Type", mime + "; charset=utf-8"), ("Cache-Control", "no-store")])
+    return [body]
+
+
+if __name__ == "__main__":
+    from waitress import serve
+    serve(app, host="0.0.0.0", port=int(os.getenv("PORT", "8000")))

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Расписание А61МФ1</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:var(--tg-theme-bg-color,#f6f6ee);color:var(--tg-theme-text-color,#192e26);font:16px/1.45 system-ui,sans-serif}main{max-width:680px;margin:auto;padding:28px 18px 48px}header{border-bottom:1px solid #82988b;padding-bottom:16px}small,time{color:var(--tg-theme-hint-color,#496559)}h1{font-size:34px;letter-spacing:-1.5px;margin:4px 0}button{font:inherit;color:inherit;border:1px solid #899b90;background:transparent;border-radius:12px;cursor:pointer;padding:9px}button:focus-visible{outline:3px solid #d69b14}nav,.days,.controls{display:flex;align-items:center;gap:5px;margin:15px 0}nav button{flex:1}button[aria-pressed=true]{background:#25563e;color:white;border-color:#25563e}.controls{justify-content:space-between}.days button{padding:6px 0;flex:1;font-size:13px}.days b{display:block;font-size:17px}article{border-top:1px solid #aab9ad;padding:13px 0}article strong{display:block;font-size:17px;margin:4px 0}article p{margin:0;opacity:.8}h2{font-size:20px}time{font-weight:650;font-variant-numeric:tabular-nums}#note{font-size:14px}</style>
+<main><header><small>МГЭИ · А61МФ1</small><h1>Расписание</h1><div id="note"></div></header>
+<nav aria-label="Режим просмотра"><button id="today">Сегодня</button><button id="tomorrow">Завтра</button><button id="week">Неделя</button></nav>
+<div class="controls"><button aria-label="Предыдущая неделя" id="prev">←</button><strong id="range"></strong><button id="next" aria-label="Следующая неделя">→</button></div>
+<div id="days" class="days"></div><section id="list" aria-live="polite"></section></main>
+<script>
+const demo = null;
+const by=id=>document.getElementById(id);
+const fmt=(d,options)=>d.toLocaleDateString('ru-RU',{...options,timeZone:'UTC'});
+const key=d=>d.toISOString().slice(0,10);
+const shift=(d,n)=>new Date(d.getTime()+86400000*n);
+const localDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Minsk'}).format(new Date());
+const today=new Date((demo?'2026-11-28':localDate)+'T00:00:00Z');
+let chosen=today, whole=false, serial=0;
+function tag(parent,type,text){const el=document.createElement(type);el.textContent=text;parent.append(el);return el}
+function select(d,all=false){chosen=d;whole=all;render()}
+by('today').onclick=()=>select(today);
+by('tomorrow').onclick=()=>select(shift(today,1));
+by('week').onclick=()=>select(chosen,true);
+by('prev').onclick=()=>select(shift(chosen,-7),whole);
+by('next').onclick=()=>select(shift(chosen,7),whole);
+async function render(){
+ const token=++serial, monday=shift(chosen,-((chosen.getUTCDay()+6)%7));
+ const dates=Array.from({length:7},(_,i)=>shift(monday,i));
+ by('range').textContent=fmt(monday,{day:'numeric',month:'short'})+' — '+fmt(dates[6],{day:'numeric',month:'short',year:'numeric'});
+ for(const [id,active] of [['today',!whole&&key(chosen)===key(today)],['tomorrow',!whole&&key(chosen)===key(shift(today,1))],['week',whole]])by(id).setAttribute('aria-pressed',active);
+ by('days').replaceChildren();
+ for(const d of dates){const b=tag(by('days'),'button',fmt(d,{weekday:'short'}));tag(b,'b',d.getUTCDate());b.setAttribute('aria-pressed',!whole&&key(d)===key(chosen));b.onclick=()=>select(d)}
+ const list=by('list');list.textContent='Загружаю расписание…';
+ try{
+ let data=demo;
+ if(!demo){const res=await fetch('/api/week?date='+key(monday));data=await res.json();if(!res.ok)throw Error(data.error||'Ошибка загрузки')}
+ if(token!==serial)return;
+ list.replaceChildren();
+ for(const d of whole?dates:[chosen]){
+ tag(list,'h2',fmt(d,{weekday:'long',day:'numeric',month:'long'}));
+ const rows=data[key(d)];
+ if(!rows?.length)tag(list,'p',rows?'Пар нет.':'За этот день данных нет.');
+ for(const row of rows||[]){const [time,subject,...details]=row.split(' · ');const card=tag(list,'article','');tag(card,'time',time);tag(card,'strong',subject);if(details.length)tag(card,'p',details.join(' · '))}
+ }
+ }catch(e){if(token!==serial)return;list.textContent=e.message+' ';tag(list,'button','Повторить').onclick=render}
+}
+if(demo)by('note').textContent='Пример из сохранённого расписания · 23–29 ноября 2026';
+render();
+</script></html>
