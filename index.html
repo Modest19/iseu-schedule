@@ -62,7 +62,7 @@ header::after{pointer-events:none}:root[data-theme="white"] header::after{border
 </style>
 <style>
 .lesson-title{position:relative;padding-right:36px}.lesson-title .hw{position:absolute;right:-3px;top:50%;transform:translateY(-50%);width:34px;height:28px;min-height:0;margin:0;padding:0;border:0;background:transparent;color:inherit;font:650 11px system-ui;opacity:.68}.hw[data-state="saved"]::after{content:"";display:inline-block;width:5px;height:5px;border-radius:50%;margin-left:2px;vertical-align:super;background:currentColor}.lesson-title .hw:focus-visible,.lesson-title .hw[data-state="saved"]{opacity:1}
-.hw-preview{white-space:pre-wrap;overflow-wrap:anywhere;padding:7px 0 0;border-top:1px solid var(--line);margin-top:8px;font-size:14px}.hw-preview[hidden]{display:none}#homework{width:min(92vw,430px);box-sizing:border-box;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:20px;padding:20px}
+.hw-check{display:flex;gap:9px;align-items:baseline;cursor:pointer;min-height:32px}.hw-check input{width:19px;height:19px;flex:none;align-self:flex-start;margin:1px 0;accent-color:var(--leaf)}.hw-check input:checked + span{text-decoration:line-through;opacity:.72}.hw-preview{white-space:pre-wrap;overflow-wrap:anywhere;padding:7px 0 0;border-top:1px solid var(--line);margin-top:8px;font-size:14px}.hw-preview[hidden]{display:none}#homework{width:min(92vw,430px);box-sizing:border-box;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:20px;padding:20px}
 #homework::backdrop{background:#0008}#homework h2{margin:0}#hw-text{display:block;width:100%;margin:10px 0;padding:10px;font:inherit;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:10px;min-height:100px}
 .hw-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}#hw-save{background:var(--leaf);color:white}
 </style>
@@ -201,17 +201,33 @@ function markHomework(btn,note){
  btn.setAttribute('aria-label',label+' · '+btn.dataset.subject);
  const preview=btn.closest('article').querySelector('.hw-preview');
  preview.hidden=!note;
- preview.textContent=note?((note.done?'ДЗ выполнено · ':'ДЗ · ')+note.text):'';
-}
-function writeHomework(note){
- try{
-  const key='a61mf1:'+activeHomework;
-  if(note)localStorage.setItem(key,JSON.stringify(note));else localStorage.removeItem(key);
- }catch{by('hw-error').textContent='Не удалось сохранить изменение на устройстве.';return}
- for(const btn of document.querySelectorAll('.hw')){
-  if(btn.dataset.key===activeHomework)markHomework(btn,note);
+ if(!note){preview.replaceChildren();return}
+ let check=preview.querySelector('input');
+ if(!check){
+  const label=tag(preview,'label','');
+  label.className='hw-check';
+  check=tag(label,'input','');check.type='checkbox';
+  check.setAttribute('aria-label','ДЗ выполнено · '+btn.dataset.subject);
+  tag(label,'span','');
+  check.onchange=()=>{
+   const saved=readLocal(btn.dataset.key);
+   if(!saved){markHomework(btn,null);return}
+   if(!writeHomework({...saved,done:check.checked},btn.dataset.key))check.checked=saved.done;
+  };
  }
- hwDialog.close();
+ check.checked=Boolean(note.done);
+ check.nextElementSibling.textContent='ДЗ · '+note.text;
+}
+function writeHomework(note,id=activeHomework){
+ try{
+  const key='a61mf1:'+id;
+  if(note)localStorage.setItem(key,JSON.stringify(note));else localStorage.removeItem(key);
+ }catch{const message='Не удалось сохранить изменение на устройстве.';if(hwDialog.open)by('hw-error').textContent=message;else alert(message);return false}
+ for(const btn of document.querySelectorAll('.hw')){
+  if(btn.dataset.key===id)markHomework(btn,note);
+ }
+ if(hwDialog.open)hwDialog.close();
+ return true;
 }
 by('hw-save').onclick=()=>{
  const text=by('hw-text').value.trim();
