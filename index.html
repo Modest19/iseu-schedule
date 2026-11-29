@@ -94,13 +94,14 @@ article p{margin:4px 0 0}
 </style>
 <style>
 main > header, :root[data-theme="white"] main > header {
- background:#fff;color:#242835;isolation:isolate;
+ background:var(--leaf);color:#fffdf0;isolation:isolate;
 }
-main > header > small, :root[data-theme] main > header > small {color:#515151}
+:root[data-theme="white"] main > header{background:#fff;color:#242835}
+main > header > small, :root[data-theme] main > header > small{color:inherit;opacity:.82}
 main > header::after, :root[data-theme="white"] main > header::after {
  display:block;width:176px;height:176px;right:-57px;top:-62px;
  border:0;box-shadow:none;z-index:-1;pointer-events:none;
- background:radial-gradient(circle at center,transparent 0 56px,#dde5e2 56px 62px,transparent 62px 72px,#e5ebe9 72px 78px,transparent 78px);
+ background:radial-gradient(circle at center,transparent 0 56px,color-mix(in srgb,currentColor 22%,transparent) 56px 62px,transparent 62px 72px,color-mix(in srgb,currentColor 16%,transparent) 72px 78px,transparent 78px);
 }
 </style>
 <dialog id="homework" aria-labelledby="hw-title"><h2 id="hw-title">Моё ДЗ</h2><p id="hw-lesson"></p><label>Задание<textarea id="hw-text" placeholder="Что подготовить к паре?"></textarea></label><label><input type="checkbox" id="hw-done"> Выполнено</label><div class="hw-actions"><button id="hw-save">Сохранить</button><button id="hw-close">Отмена</button><button id="hw-delete">Удалить</button></div><p id="hw-error" role="status"></p></dialog>
