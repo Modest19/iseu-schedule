@@ -65,9 +65,12 @@ header::after{pointer-events:none}:root[data-theme="white"] header::after{border
 .hw-check{display:flex;gap:9px;align-items:baseline;cursor:pointer;min-height:32px}.hw-check input{appearance:none;-webkit-appearance:none;box-sizing:border-box;display:grid;place-items:center;width:15px;height:15px;min-height:0;padding:0;flex:none;align-self:flex-start;margin:3px 0;color:inherit;background:transparent;border:1px solid currentColor;border-radius:5px;opacity:.5;cursor:pointer}.hw-check input:checked{opacity:.8}.hw-check input:checked::after{content:"";width:4px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-1px) rotate(45deg)}.hw-check input:focus-visible{opacity:1;outline:2px solid currentColor;outline-offset:3px}.hw-check input:checked + span{text-decoration:line-through;opacity:.72}.hw-preview{white-space:pre-wrap;overflow-wrap:anywhere;padding:7px 0 0;border-top:1px solid var(--line);margin-top:8px;font-size:14px}.hw-preview[hidden]{display:none}#homework{width:min(92vw,430px);box-sizing:border-box;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:20px;padding:20px}
 #homework::backdrop{background:#0008}#homework h2{margin:0}#hw-text{display:block;width:100%;margin:10px 0;padding:10px;font:inherit;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:10px;min-height:100px}
 .hw-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}#hw-save{background:var(--leaf);color:white}
+#note{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin:7px 2px 0;font-size:12px;line-height:1.3}
+#note:empty{display:none}
+#note button{min-height:32px;padding:3px 8px;font-size:12px}
 </style>
 <dialog id="homework" aria-labelledby="hw-title"><h2 id="hw-title">Моё ДЗ</h2><p id="hw-lesson"></p><label>Задание<textarea id="hw-text" placeholder="Что подготовить к паре?"></textarea></label><label><input type="checkbox" id="hw-done"> Выполнено</label><div class="hw-actions"><button id="hw-save">Сохранить</button><button id="hw-close">Отмена</button><button id="hw-delete">Удалить</button></div><p id="hw-error" role="status"></p></dialog>
-<main><header><time id="calendar"><span></span><b></b><small></small></time><small>МГЭИ · А61МФ1</small><h1>Расписание</h1><label class="theme-picker">Тема <select id="theme"><option value="green">Зелёная</option><option value="blue">Синяя</option><option value="violet">Фиолетовая</option><option value="amber">Янтарная</option><option value="teal">Бирюзовая</option><option value="berry">Ягодная</option><option value="white">Белая</option><option value="black">Чёрная</option><option value="gray">Серая</option></select></label><div id="note" role="status"></div></header>
+<main><header><time id="calendar"><span></span><b></b><small></small></time><small>МГЭИ · А61МФ1</small><h1>Расписание</h1><label class="theme-picker">Тема <select id="theme"><option value="green">Зелёная</option><option value="blue">Синяя</option><option value="violet">Фиолетовая</option><option value="amber">Янтарная</option><option value="teal">Бирюзовая</option><option value="berry">Ягодная</option><option value="white">Белая</option><option value="black">Чёрная</option><option value="gray">Серая</option></select></label></header><div id="note" role="status"></div>
 <nav aria-label="Режим просмотра"><button id="today">Сегодня</button><button id="tomorrow">Завтра</button><button id="week">Неделя</button></nav>
 <div class="group-filter" role="group" aria-label="Подгруппа"><span>Подгруппа</span><div id="subgroup"><button data-group="all">Все</button> <button data-group="1">1-я</button> <button data-group="2">2-я</button></div></div>
 <div class="controls"><button aria-label="Предыдущая неделя" id="prev">←</button><strong id="range"></strong><button id="next" aria-label="Следующая неделя">→</button></div>
@@ -370,12 +373,14 @@ async function render(){
   updateStatus();
  }
  function checked(at){
-  return 'Последняя проверка · '+new Date(at).toLocaleString('ru-RU',{
-   timeZone:'Europe/Minsk',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'
-  })+' (Минск)';
+  return 'Проверено '+new Date(at).toLocaleString('ru-RU',{
+   timeZone:'Europe/Minsk',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'
+  });
  }
  function status(message,record=saved){
-  note.textContent=[record && checked(record.at),message].filter(Boolean).join(' · ');
+  note.replaceChildren();
+  if(record)tag(note,'span',checked(record.at));
+  if(message)tag(note,'span',message);
  }
  if(saved){
   showWeek(saved.data);
@@ -387,14 +392,14 @@ async function render(){
  const delays=[5,15];
  for(let attempt=0;attempt<=delays.length;attempt++){
   if(token!==serial)return;
-  status(attempt?'Повторяю обновление…':'Обновляю расписание…');
+  status(attempt?'Повторяю…':'Обновляю…');
   let record;
   try{
    record=await getWeek(monday);
   }catch(error){
    if(token!==serial)return;
    if(attempt===delays.length){
-    status('Не удалось обновить. ');
+    status('Сбой обновления');
     tag(note,'button','Обновить').onclick=render;
     return;
    }
