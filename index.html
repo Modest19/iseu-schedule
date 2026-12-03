@@ -68,6 +68,10 @@ header::after{pointer-events:none}:root[data-theme="white"] header::after{border
 #note{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin:7px 2px 0;font-size:12px;line-height:1.3}
 #note:empty{display:none}
 #note button{min-height:32px;padding:3px 8px;font-size:12px}
+#schedule-changes{margin:12px 0;padding:10px 12px;border:1px solid var(--line);border-radius:13px;background:var(--card);font-size:14px}
+#schedule-changes summary{font-weight:650;cursor:pointer}
+#schedule-changes ul{margin:6px 0 0;padding-inline-start:20px}
+#schedule-changes li + li{margin-top:5px}
 </style>
 <style>
 main{padding:12px 14px 28px}
@@ -110,7 +114,7 @@ main > header::after, :root[data-theme="white"] main > header::after {
 <div class="filters"><div class="group-filter" role="group" aria-label="Подгруппа"><span>Подгруппа</span><div id="subgroup"><button data-group="all">Все</button> <button data-group="1">1-я</button> <button data-group="2">2-я</button></div></div>
 <label class="theme-picker">Тема <select id="theme"><option value="green">Зелёная</option><option value="blue">Синяя</option><option value="violet">Фиолетовая</option><option value="amber">Янтарная</option><option value="teal">Бирюзовая</option><option value="berry">Ягодная</option><option value="white">Белая</option><option value="black">Чёрная</option><option value="gray">Серая</option></select></label></div>
 <div class="controls"><button aria-label="Предыдущая неделя" id="prev">←</button><strong id="range"></strong><button id="next" aria-label="Следующая неделя">→</button></div>
-<div id="days" class="days"></div><section id="list" aria-live="polite"></section><div id="note" role="status"></div><footer style="margin-top:24px;font-size:12px;opacity:.75;text-align:center">Если что-то не так, то Святик хуесос.</footer></main>
+<div id="days" class="days"></div><div id="changes" aria-live="polite"></div><section id="list" aria-live="polite"></section><div id="note" role="status"></div><footer style="margin-top:24px;font-size:12px;opacity:.75;text-align:center">Если что-то не так, то Святик хуесос.</footer></main>
 <script>
 
 const by=id=>document.getElementById(id);
@@ -155,9 +159,12 @@ const groupButtons=by('subgroup').querySelectorAll('button');
 function markGroup(){for(const b of groupButtons)b.setAttribute('aria-pressed',b.dataset.group===group)}
 for(const b of groupButtons)b.onclick=()=>{group=b.dataset.group;saveLocal('subgroup',group);markGroup();render()};
 markGroup();
+function subgroupNumbers(row){
+ return [...row.matchAll(/(?:^|[^0-9])([12])\s*п\s*\/\s*гр/gi)].map(m=>m[1]);
+}
 function matchesGroup(row){
  if(group==='all')return true;
- const groups=[...row.matchAll(/(?:^|[^0-9])([12])\s*п\s*\/\s*гр/gi)].map(m=>m[1]);
+ const groups=subgroupNumbers(row);
  return !groups.length || groups.includes(group);
 }
 function countdown(ms){
@@ -175,7 +182,7 @@ function getWeek(monday){
  const promise=fetch('/api/week?date='+id,{signal:controller.signal}).then(async res=>{
   const data=await res.json();
   if(!res.ok)throw Error(data.error||'Ошибка загрузки');
-  if(!data || Array.isArray(data) || typeof data!=='object' ||
+  if(!data || Array.isArray(data) || typeof data!=='object' || !Object.keys(data).length ||
     !Object.values(data).every(rows=>Array.isArray(rows)&&rows.every(row=>typeof row==='string'))){
    throw Error('Сервер вернул неверное расписание');
   }
@@ -200,9 +207,77 @@ async function weekData(monday){
 }
 function remember(id,record){
  const weeks=readLocal('weeks') || {};
+ const previous=weeks[id];
+ if(previous?.at>=record.at)return previous;
+ const changed=previous && JSON.stringify(previous.data)!==JSON.stringify(record.data);
+ const changes=changed ? compareSchedules(previous.data,record.data) : [];
+ const saved={at:record.at,data:record.data,changes:changes.length?changes:previous?.changes};
  delete weeks[id];
- weeks[id]={at:record.at,data:record.data};
+ weeks[id]=saved;
  saveLocal('weeks',Object.fromEntries(Object.entries(weeks).slice(-6)));
+ return saved;
+}
+function scheduleLessons(week){
+ return Object.entries(week).sort(([a],[b])=>a.localeCompare(b)).flatMap(([day,rows])=>rows.flatMap(row=>{
+  const [time,subject,...details]=row.split(' · ');
+  const slot=interval(day,row);
+  if(!subject || !slot)return [];
+  const subgroups=[...new Set(subgroupNumbers(row))].sort();
+  const identity=JSON.stringify([subject.toLocaleLowerCase('ru'),subgroups]);
+  const room=details.find(value=>/^ауд\./i.test(value.trim()));
+  return [{day,row,time,subject,subgroups,identity,location:room?roomLabel(room):'',slot:slot.join()}];
+ }));
+}
+function compareSchedules(previous,current){
+ const before=scheduleLessons(previous);
+ const after=scheduleLessons(current);
+ const changes=[];
+ // Pair identical rows and unique same-slot matches before looking for moves.
+ function pair(matches,unique){
+  for(let i=before.length-1;i>=0;i--){
+   const from=before[i];
+   const to=after.find(lesson=>matches(from,lesson));
+   if(!to || (unique && (before.filter(lesson=>matches(lesson,to)).length!==1 ||
+     after.filter(lesson=>matches(from,lesson)).length!==1)))continue;
+   before.splice(i,1);
+   after.splice(after.indexOf(to),1);
+   if(from.slot!==to.slot || from.location!==to.location)changes.push({from,to});
+  }
+ }
+ pair((from,to)=>from.day===to.day && from.row===to.row,false);
+ pair((from,to)=>from.identity===to.identity && from.slot===to.slot,true);
+ pair((from,to)=>from.identity===to.identity,true);
+ for(const from of before)changes.push({from});
+ for(const to of after)changes.push({to});
+ return changes.sort((a,b)=>(a.to||a.from).slot.localeCompare((b.to||b.from).slot));
+}
+function showChanges(changes=[]){
+ const container=by('changes');
+ container.replaceChildren();
+ const relevant=changes.filter(({from,to})=>matchesGroup((to||from).row));
+ if(!relevant.length)return;
+ const box=tag(container,'details','');
+ box.id='schedule-changes';
+ box.open=true;
+ tag(box,'summary','Изменения за неделю · '+relevant.length);
+ const list=tag(box,'ul','');
+ const when=lesson=>fmt(new Date(lesson.day+'T00:00:00Z'),{weekday:'short',day:'numeric',month:'numeric'})+' '+lesson.time;
+ const place=lesson=>lesson.location || 'аудитория не указана';
+ for(const {from,to} of relevant){
+  let description;
+  if(!to)description='Убрали из расписания: '+when(from);
+  else if(!from)description='Добавили: '+when(to);
+  else{
+   const time=from.slot===to.slot?'':'Перенос: '+when(from)+' → '+when(to);
+   const room=from.location===to.location?'':(time?'':when(to)+' · ')+'Аудитория: '+place(from)+' → '+place(to);
+   description=[time,room].filter(Boolean).join(' · ');
+  }
+  const item=tag(list,'li','');
+  const lesson=to||from;
+  const subgroup=group==='all' && lesson.subgroups.length?' ('+lesson.subgroups.join(', ')+' п/гр)':'';
+  tag(item,'strong',lesson.subject+subgroup);
+  item.append(' · '+description);
+ }
 }
 function firstFuture(data,now){
  let first=Infinity;
@@ -395,6 +470,7 @@ async function render(){
  const savedWeeks=readLocal('weeks') || {};
  const saved=savedWeeks[id];
  visibleMonday=null;
+ showChanges(saved?.changes);
  function showWeek(data){
   list.replaceChildren();
   if(!whole && key(chosen)===key(today))tag(list,'section','').id='after-day';
@@ -445,9 +521,10 @@ async function render(){
    continue;
   }
   if(token!==serial)return;
-  remember(id,record);
-  if(!saved || JSON.stringify(saved.data)!==JSON.stringify(record.data))showWeek(record.data);
-  status('',record);
+  const updated=remember(id,record);
+  if(!saved || JSON.stringify(saved.data)!==JSON.stringify(updated.data))showWeek(updated.data);
+  if(JSON.stringify(saved?.changes)!==JSON.stringify(updated.changes))showChanges(updated.changes);
+  status('',updated);
   return;
  }
 }
