@@ -72,6 +72,14 @@ header::after{pointer-events:none}:root[data-theme="white"] header::after{border
 #schedule-changes summary{font-weight:650;cursor:pointer}
 #schedule-changes ul{margin:6px 0 0;padding-inline-start:20px}
 #schedule-changes li + li{margin-top:5px}
+#today-overview{margin:10px 0}
+#today-overview:empty{display:none}
+#today-overview h2,#after-day p{margin:6px 0;font-size:15px}
+#today-overview article{margin:5px 0}
+.today-hours,.schedule-gap{margin:6px 2px;color:var(--ink);font-size:13px;font-weight:650}
+.schedule-gap{padding-block:3px}
+.past-lessons{margin-top:14px}
+.past-lessons summary{cursor:pointer;padding:9px 0;font-size:14px;font-weight:650}
 </style>
 <style>
 main{padding:12px 14px 28px}
@@ -88,7 +96,7 @@ header > small,:root[data-theme] header > small{color:var(--ink);opacity:.75;let
 .group-filter button{min-height:40px;padding:6px 8px}
 nav,.days,.controls{margin:8px 0}
 .controls button{min-height:40px}
-#list > h2,#after-day > h2{margin:15px 0 7px;font-size:18px}
+#list > h2{margin:15px 0 7px;font-size:18px}
 .lesson-head{gap:5px 8px}
 .location{font-size:13px;padding:3px 7px}
 article{border-radius:13px;padding:12px 13px;margin:7px 0}
@@ -111,6 +119,7 @@ main > header::after, :root[data-theme="white"] main > header::after {
 <dialog id="homework" aria-labelledby="hw-title"><h2 id="hw-title">Моё ДЗ</h2><p id="hw-lesson"></p><label>Задание<textarea id="hw-text" placeholder="Что подготовить к паре?"></textarea></label><label><input type="checkbox" id="hw-done"> Выполнено</label><div class="hw-actions"><button id="hw-save">Сохранить</button><button id="hw-close">Отмена</button><button id="hw-delete">Удалить</button></div><p id="hw-error" role="status"></p></dialog>
 <main><header><time id="calendar"><span></span><b></b><small></small></time><small>МГЭИ · А61МФ1</small><h1>Расписание</h1></header>
 <nav aria-label="Режим просмотра"><button id="today">Сегодня</button><button id="tomorrow">Завтра</button><button id="week">Неделя</button></nav>
+<section id="today-overview" aria-label="Главное на сегодня"></section>
 <div class="filters"><div class="group-filter" role="group" aria-label="Подгруппа"><span>Подгруппа</span><div id="subgroup"><button data-group="all">Все</button> <button data-group="1">1-я</button> <button data-group="2">2-я</button></div></div>
 <label class="theme-picker">Тема <select id="theme"><option value="green">Зелёная</option><option value="blue">Синяя</option><option value="violet">Фиолетовая</option><option value="amber">Янтарная</option><option value="teal">Бирюзовая</option><option value="berry">Ягодная</option><option value="white">Белая</option><option value="black">Чёрная</option><option value="gray">Серая</option></select></label></div>
 <div class="controls"><button aria-label="Предыдущая неделя" id="prev">←</button><strong id="range"></strong><button id="next" aria-label="Следующая неделя">→</button></div>
@@ -401,6 +410,77 @@ function lessonCard(parent,day,row){
   homeworkButton(title,day,row);
  return card;
 }
+let todayView=null;
+function setupToday(list,day,rows){
+ const overview=by('today-overview');
+ const hours=tag(overview,'p','');
+ hours.className='today-hours';
+ const focus=tag(overview,'div','');
+ tag(overview,'div','').id='after-day';
+ const timeline=tag(list,'div','');
+ const past=tag(list,'details','');
+ past.className='past-lessons';
+ const summary=tag(past,'summary','');
+ const history=tag(past,'div','');
+ const fragment=document.createDocumentFragment();
+ const lessons=rows.map(row=>{
+  const [start,end]=interval(day,row) || [Infinity,Infinity];
+  return {start,end,card:lessonCard(fragment,day,row),previousEnd:null};
+ }).sort((a,b)=>a.start-b.start);
+ let dayEnd=null;
+ for(const lesson of lessons){
+  if(!Number.isFinite(lesson.end))continue;
+  lesson.previousEnd=dayEnd;
+  dayEnd=Math.max(dayEnd??lesson.end,lesson.end);
+ }
+ const hasUntimed=lessons.some(lesson=>!Number.isFinite(lesson.end));
+ todayView={hours,focus,timeline,past,summary,history,lessons,dayEnd:hasUntimed?null:dayEnd,layout:''};
+}
+function minskTime(time){
+ return new Date(time).toLocaleTimeString('ru-RU',{timeZone:'Europe/Minsk',hour:'2-digit',minute:'2-digit'});
+}
+function gapLabel(lesson){
+ if(lesson.previousEnd===null)return '';
+ const minutes=(lesson.start-lesson.previousEnd)/60000;
+ if(minutes<30)return '';
+ const hours=Math.floor(minutes/60);
+ const remaining=minutes%60;
+ return 'Окно '+[hours&&hours+' ч',remaining&&remaining+' мин'].filter(Boolean).join(' ');
+}
+function layoutToday(now){
+ if(!todayView)return;
+ const {hours,focus,timeline,past,summary,history,lessons,dayEnd}=todayView;
+ const finished=lessons.filter(lesson=>lesson.end<=now);
+ const ongoing=lessons.filter(lesson=>lesson.start<=now && now<lesson.end);
+ const future=lessons.find(lesson=>now<lesson.start && Number.isFinite(lesson.start));
+ const featured=ongoing.length?ongoing:future?lessons.filter(lesson=>lesson.start===future.start):[];
+ const layout=JSON.stringify([finished.length,ongoing.length,featured.map(lesson=>lessons.indexOf(lesson))]);
+ if(layout===todayView.layout)return;
+ todayView.layout=layout;
+ hours.textContent=!lessons.length?'Сегодня пар нет':dayEnd===null?'':finished.length===lessons.length
+  ?'Пары закончились в '+minskTime(dayEnd):'Сегодня до '+minskTime(dayEnd);
+ hours.hidden=!hours.textContent;
+ focus.replaceChildren();
+ timeline.replaceChildren();
+ history.replaceChildren();
+ if(featured.length){
+  if(!ongoing.length){
+   const gap=gapLabel(future);
+   if(gap)tag(focus,'p',gap+' · до '+minskTime(future.start)).className='schedule-gap';
+  }
+  tag(focus,'h2',ongoing.length?'Сейчас':'Следующая пара');
+  for(const lesson of featured)focus.append(lesson.card);
+ }
+ for(const lesson of lessons){
+  if(finished.includes(lesson)){history.append(lesson.card);continue}
+  if(featured.includes(lesson))continue;
+  const gap=gapLabel(lesson);
+  if(gap)tag(timeline,'p',gap).className='schedule-gap';
+  timeline.append(lesson.card);
+ }
+ past.hidden=!finished.length;
+ summary.textContent='Уже прошли · '+finished.length;
+}
 async function afterDay(now,version,sequence){
  const box=by('after-day');
  if(!box)return;
@@ -412,15 +492,18 @@ async function afterDay(now,version,sequence){
   try{const record=await weekData(shift(visibleMonday,7));data=record.data;offline=record.offline;start=firstFuture(data,now)}catch{return}
  }
  if(version!==serial || sequence!==lastCheck || !Number.isFinite(start))return;
- const fragment=document.createDocumentFragment();
- tag(fragment,'h2',rows.length?'На сегодня всё':'Сегодня пар нет');
  for(const [date,lessons] of Object.entries(data)){
   const next=lessons.filter(row=>matchesGroup(row)&&interval(date,row)?.[0]===start);
   if(!next.length)continue;
+  const signature=JSON.stringify([date,next,offline]);
+  if(box.dataset.key===signature)return;
+  const fragment=document.createDocumentFragment();
   tag(fragment,'p','Следующая пара · '+fmt(new Date(date+'T00:00:00Z'),{weekday:'long',day:'numeric',month:'long'})+(offline?' · сохранено на телефоне':''));
   for(const row of next)lessonCard(fragment,date,row).className='upcoming';
+  box.replaceChildren(fragment);
+  box.dataset.key=signature;
+  return;
  }
- box.replaceChildren(fragment);
 }
 let lastCheck=0;
 async function updateStatus(){
@@ -429,6 +512,7 @@ async function updateStatus(){
  let next=Infinity;
  try{next=await nearestVisibleStart(visibleMonday,visibleWeek,now)}catch{}
  if(sequence!==lastCheck || version!==serial)return;
+ layoutToday(now);
  for(const card of document.querySelectorAll('article[data-start]')){
   const start=Number(card.dataset.start),end=Number(card.dataset.end);
   const state=start<=now&&now<end?'current':start===next?'upcoming':'';
@@ -470,15 +554,22 @@ async function render(){
  const savedWeeks=readLocal('weeks') || {};
  const saved=savedWeeks[id];
  visibleMonday=null;
+ todayView=null;
+ by('today-overview').replaceChildren();
  showChanges(saved?.changes);
  function showWeek(data){
   list.replaceChildren();
-  if(!whole && key(chosen)===key(today))tag(list,'section','').id='after-day';
+  todayView=null;
+  by('today-overview').replaceChildren();
+  const showToday=!whole && key(chosen)===key(today);
   for(const d of whole?dates:[chosen]){
-   tag(list,'h2',fmt(d,{weekday:'long',day:'numeric',month:'long'}));
    const rows=data[key(d)]?.filter(matchesGroup);
-   if(!rows?.length)tag(list,'p',rows?'Пар нет.':'За этот день данных нет.');
-   for(const row of rows||[])lessonCard(list,key(d),row);
+   if(showToday && rows)setupToday(list,key(d),rows);
+   else{
+    tag(list,'h2',fmt(d,{weekday:'long',day:'numeric',month:'long'}));
+    if(!rows?.length)tag(list,'p',rows?'Пар нет.':'За этот день данных нет.');
+    for(const row of rows||[])lessonCard(list,key(d),row);
+   }
   }
   visibleMonday=monday;
   visibleWeek=data;
