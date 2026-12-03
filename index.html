@@ -72,10 +72,8 @@ header::after{pointer-events:none}:root[data-theme="white"] header::after{border
 #schedule-changes summary{font-weight:650;cursor:pointer}
 #schedule-changes ul{margin:6px 0 0;padding-inline-start:20px}
 #schedule-changes li + li{margin-top:5px}
-#today-overview{margin:10px 0}
-#today-overview:empty{display:none}
-#today-overview h2,#after-day p{margin:6px 0;font-size:15px}
-#today-overview article{margin:5px 0}
+#after-day:not(:empty){margin-top:14px}
+#after-day p{margin:6px 0;font-size:15px}
 .today-hours,.schedule-gap{margin:6px 2px;color:var(--ink);font-size:13px;font-weight:650}
 .schedule-gap{padding-block:3px}
 .past-lessons{margin-top:14px}
@@ -119,7 +117,6 @@ main > header::after, :root[data-theme="white"] main > header::after {
 <dialog id="homework" aria-labelledby="hw-title"><h2 id="hw-title">Моё ДЗ</h2><p id="hw-lesson"></p><label>Задание<textarea id="hw-text" placeholder="Что подготовить к паре?"></textarea></label><label><input type="checkbox" id="hw-done"> Выполнено</label><div class="hw-actions"><button id="hw-save">Сохранить</button><button id="hw-close">Отмена</button><button id="hw-delete">Удалить</button></div><p id="hw-error" role="status"></p></dialog>
 <main><header><time id="calendar"><span></span><b></b><small></small></time><small>МГЭИ · А61МФ1</small><h1>Расписание</h1></header>
 <nav aria-label="Режим просмотра"><button id="today">Сегодня</button><button id="tomorrow">Завтра</button><button id="week">Неделя</button></nav>
-<section id="today-overview" aria-label="Главное на сегодня"></section>
 <div class="filters"><div class="group-filter" role="group" aria-label="Подгруппа"><span>Подгруппа</span><div id="subgroup"><button data-group="all">Все</button> <button data-group="1">1-я</button> <button data-group="2">2-я</button></div></div>
 <label class="theme-picker">Тема <select id="theme"><option value="green">Зелёная</option><option value="blue">Синяя</option><option value="violet">Фиолетовая</option><option value="amber">Янтарная</option><option value="teal">Бирюзовая</option><option value="berry">Ягодная</option><option value="white">Белая</option><option value="black">Чёрная</option><option value="gray">Серая</option></select></label></div>
 <div class="controls"><button aria-label="Предыдущая неделя" id="prev">←</button><strong id="range"></strong><button id="next" aria-label="Следующая неделя">→</button></div>
@@ -412,16 +409,14 @@ function lessonCard(parent,day,row){
 }
 let todayView=null;
 function setupToday(list,day,rows){
- const overview=by('today-overview');
- const hours=tag(overview,'p','');
+ const hours=tag(list,'p','');
  hours.className='today-hours';
- const focus=tag(overview,'div','');
- tag(overview,'div','').id='after-day';
  const timeline=tag(list,'div','');
  const past=tag(list,'details','');
  past.className='past-lessons';
  const summary=tag(past,'summary','');
  const history=tag(past,'div','');
+ tag(list,'div','').id='after-day';
  const fragment=document.createDocumentFragment();
  const lessons=rows.map(row=>{
   const [start,end]=interval(day,row) || [Infinity,Infinity];
@@ -434,7 +429,7 @@ function setupToday(list,day,rows){
   dayEnd=Math.max(dayEnd??lesson.end,lesson.end);
  }
  const hasUntimed=lessons.some(lesson=>!Number.isFinite(lesson.end));
- todayView={hours,focus,timeline,past,summary,history,lessons,dayEnd:hasUntimed?null:dayEnd,layout:''};
+ todayView={hours,timeline,past,summary,history,lessons,dayEnd:hasUntimed?null:dayEnd,finishedCount:null};
 }
 function minskTime(time){
  return new Date(time).toLocaleTimeString('ru-RU',{timeZone:'Europe/Minsk',hour:'2-digit',minute:'2-digit'});
@@ -449,31 +444,17 @@ function gapLabel(lesson){
 }
 function layoutToday(now){
  if(!todayView)return;
- const {hours,focus,timeline,past,summary,history,lessons,dayEnd}=todayView;
+ const {hours,timeline,past,summary,history,lessons,dayEnd}=todayView;
  const finished=lessons.filter(lesson=>lesson.end<=now);
- const ongoing=lessons.filter(lesson=>lesson.start<=now && now<lesson.end);
- const future=lessons.find(lesson=>now<lesson.start && Number.isFinite(lesson.start));
- const featured=ongoing.length?ongoing:future?lessons.filter(lesson=>lesson.start===future.start):[];
- const layout=JSON.stringify([finished.length,ongoing.length,featured.map(lesson=>lessons.indexOf(lesson))]);
- if(layout===todayView.layout)return;
- todayView.layout=layout;
+ if(finished.length===todayView.finishedCount)return;
+ todayView.finishedCount=finished.length;
  hours.textContent=!lessons.length?'Сегодня пар нет':dayEnd===null?'':finished.length===lessons.length
   ?'Пары закончились в '+minskTime(dayEnd):'Сегодня до '+minskTime(dayEnd);
  hours.hidden=!hours.textContent;
- focus.replaceChildren();
  timeline.replaceChildren();
  history.replaceChildren();
- if(featured.length){
-  if(!ongoing.length){
-   const gap=gapLabel(future);
-   if(gap)tag(focus,'p',gap+' · до '+minskTime(future.start)).className='schedule-gap';
-  }
-  tag(focus,'h2',ongoing.length?'Сейчас':'Следующая пара');
-  for(const lesson of featured)focus.append(lesson.card);
- }
  for(const lesson of lessons){
-  if(finished.includes(lesson)){history.append(lesson.card);continue}
-  if(featured.includes(lesson))continue;
+  if(lesson.end<=now){history.append(lesson.card);continue}
   const gap=gapLabel(lesson);
   if(gap)tag(timeline,'p',gap).className='schedule-gap';
   timeline.append(lesson.card);
@@ -555,12 +536,10 @@ async function render(){
  const saved=savedWeeks[id];
  visibleMonday=null;
  todayView=null;
- by('today-overview').replaceChildren();
  showChanges(saved?.changes);
  function showWeek(data){
   list.replaceChildren();
   todayView=null;
-  by('today-overview').replaceChildren();
   const showToday=!whole && key(chosen)===key(today);
   for(const d of whole?dates:[chosen]){
    const rows=data[key(d)]?.filter(matchesGroup);
