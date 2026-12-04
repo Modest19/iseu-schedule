@@ -7,6 +7,7 @@ from time import monotonic
 from urllib.parse import parse_qs
 
 from source import DEFAULT, Schedule, SourceError
+from telegram_auth import MAX_INIT_DATA_BYTES, is_telegram_admin
 
 ROOT = Path(__file__).resolve().parent
 
@@ -49,12 +50,29 @@ def app(env, start):
     path = env["PATH_INFO"]
     status = "200 OK"
     mime = "application/json"
+    headers = []
     if path == "/":
         mime = "text/html"
         body = (ROOT / "index.html").read_bytes()
     elif path == "/schedule-worker.js":
         mime = "application/javascript"
         body = WORKER
+    elif path == "/api/admin/status":
+        body = b'{"admin":false}'
+        if env["REQUEST_METHOD"] != "POST":
+            status = "405 Method Not Allowed"
+            headers.append(("Allow", "POST"))
+        else:
+            try:
+                size = int(env.get("CONTENT_LENGTH") or "0")
+                if size < 0:
+                    raise ValueError()
+                if size > MAX_INIT_DATA_BYTES:
+                    status = "413 Content Too Large"
+                elif size and is_telegram_admin(env["wsgi.input"].read(size).decode("utf-8")):
+                    body = b'{"admin":true}'
+            except ValueError:
+                status = "400 Bad Request"
     elif path == "/api/week":
         try:
             monday = date.fromisoformat(parse_qs(env["QUERY_STRING"]).get("date", [""])[0])
@@ -70,7 +88,7 @@ def app(env, start):
                 status, body = "503 Service Unavailable", json.dumps({"error": msg}).encode()
     else:
         status, body = "404 Not Found", b"{}"
-    start(status, [("Content-Type", mime + "; charset=utf-8"), ("Cache-Control", "no-store")])
+    start(status, [("Content-Type", mime + "; charset=utf-8"), ("Cache-Control", "no-store"), *headers])
     return [body]
 
 
