@@ -1,0 +1,233 @@
+(() => {
+ const kinds={homework:'Общее ДЗ',note:'Пометка админа',announcement:'Объявление'};
+ const audiences={all:'Всем','1':'1-я подгруппа','2':'2-я подгруппа'};
+ const dialog=by('shared-editor');
+ const message=by('shared-message');
+ let currentWeek='';
+ let entries=[];
+ let loadedAt=0;
+ let pending=null;
+ let canUndo=false;
+ let draft=null;
+ let preview=null;
+ let busy=false;
+
+ const isAdmin=()=>!by('admin-status').hidden;
+ const applies=post=>group==='all' || post.audience==='all' || post.audience===group;
+ const subjectKey=subject=>subject.replace(/\[\s*[12]\s*п\s*\/\s*гр\s*\]/gi,'').trim().toLocaleLowerCase('ru');
+ const labelDate=day=>fmt(new Date(day+'T00:00:00Z'),{day:'numeric',month:'long'});
+
+ function lessonFor(card){
+  const {sharedDay,sharedSlot,sharedSubject,sharedGroups}=card.dataset;
+  return {day:sharedDay,slot:sharedSlot,subject:subjectKey(sharedSubject),groups:sharedGroups,title:sharedSubject};
+ }
+
+ function matchingCards(post,cards){
+  const possible=cards.filter(({lesson})=>lesson.day===post.day && lesson.subject===post.subject && lesson.groups===post.groups);
+  const exact=possible.filter(({lesson})=>lesson.slot===post.slot);
+  return exact.length?exact:possible.length===1?possible:[];
+ }
+
+ function addButton(parent,label,handler,disabled=false){
+  const button=tag(parent,'button',label);
+  button.type='button';
+  button.disabled=disabled;
+  button.onclick=handler;
+  return button;
+ }
+
+ function showEntry(container,post){
+  const entry=tag(container,'div','');
+  entry.className='shared-entry';
+  let label=kinds[post.kind];
+  if(post.audience!=='all')label+=' · '+audiences[post.audience];
+  if(post.kind==='announcement')label+=' · по '+labelDate(post.expires);
+  tag(entry,'strong',label);
+  if(post.kind==='homework'){
+   const checkLabel=tag(entry,'label','');
+   const check=tag(checkLabel,'input','');
+   const localKey='shared-done:'+post.id;
+   check.type='checkbox';
+   check.checked=readLocal(localKey)===true;
+   check.onchange=()=>saveLocal(localKey,check.checked);
+   tag(checkLabel,'span',post.text);
+  }else tag(entry,'p',post.text);
+  if(isAdmin()){
+   addButton(entry,'Изменить',()=>{
+    const card=container.closest('article');
+    openEditor(card?lessonFor(card):null,post);
+   },busy);
+  }
+ }
+
+ function draw(){
+  const announcements=by('shared-announcements');
+  announcements.replaceChildren();
+  for(const post of entries.filter(post=>post.kind==='announcement' && applies(post)))showEntry(announcements,post);
+  const cards=[...document.querySelectorAll('article[data-shared-day]')].map(card=>({card,lesson:lessonFor(card)}));
+  const visible=new Map();
+  // When the university moves a uniquely identifiable lesson, keep its entries with it.
+  for(const post of entries.filter(post=>post.kind!=='announcement' && applies(post))){
+   for(const {card} of matchingCards(post,cards)){
+    if(!visible.has(card))visible.set(card,[]);
+    visible.get(card).push(post);
+   }
+  }
+  for(const {card,lesson} of cards){
+   card.querySelector('.shared-card-posts')?.remove();
+   const posts=visible.get(card) || [];
+   if(!posts.length && !(isAdmin() && loadedAt))continue;
+   const area=tag(card,'div','');
+   area.className='shared-card-posts';
+   posts.forEach(post=>showEntry(area,post));
+   if(isAdmin() && loadedAt){
+    const controls=tag(area,'div','');
+    controls.className='shared-controls';
+    addButton(controls,'Добавить общее',()=>openEditor(lesson),busy);
+   }
+  }
+  by('shared-add-announcement').disabled=!loadedAt || busy;
+  by('shared-undo').disabled=!canUndo || busy;
+ }
+
+ async function request(url,body){
+  const initData=window.Telegram?.WebApp?.initData;
+  const headers={Authorization:'tma '+initData};
+  if(body)headers['Content-Type']='application/json';
+  const response=await fetch(url,{headers,method:body?'POST':'GET',body:body?JSON.stringify(body):undefined});
+  const result=await response.json();
+  if(!response.ok){
+   const error=new Error(result.error || 'Общие записи временно недоступны.');
+   error.status=response.status;
+   throw error;
+  }
+  return result;
+ }
+
+ async function refresh(force=false){
+  const week=key(mondayOf(chosen));
+  if(currentWeek!==week){
+   currentWeek=week;
+   entries=[];
+   loadedAt=0;
+   canUndo=false;
+   message.textContent='';
+  }
+  draw();
+  if(!window.Telegram?.WebApp?.initData)return;
+  if(!force && (pending?.week===week || Date.now()-loadedAt<60000))return;
+  const operation={week};
+  pending=operation;
+  try{
+   const result=await request('/api/shared?date='+week);
+   if(pending!==operation || currentWeek!==week)return;
+   entries=result.posts;
+   loadedAt=Date.now();
+   canUndo=result.canUndo;
+   message.textContent='';
+   draw();
+  }catch(error){
+   if(pending===operation && currentWeek===week && isAdmin()){
+    message.textContent=error instanceof TypeError?'Не удалось загрузить общие записи.':error.message;
+   }
+  }finally{
+   if(pending===operation)pending=null;
+  }
+ }
+
+ function showPreview(post){
+  preview=post;
+  by('shared-fields').hidden=Boolean(post);
+  const pane=by('shared-preview');
+  pane.hidden=!post;
+  pane.replaceChildren();
+  if(post){
+   tag(pane,'strong',kinds[post.kind]+' · '+audiences[post.audience]);
+   if(post.expires)tag(pane,'p','Показывать по '+labelDate(post.expires)+' включительно');
+   tag(pane,'p',post.text);
+  }
+  by('shared-review').hidden=Boolean(post);
+  by('shared-publish').hidden=!post;
+  by('shared-back').hidden=!post;
+  by('shared-remove').hidden=Boolean(post) || !draft?.existing;
+ }
+
+ function openEditor(lesson,existing=null){
+  draft={id:existing?.id || crypto.randomUUID(),lesson,existing};
+  const kind=by('shared-kind');
+  kind.value=existing?.kind || (lesson?'homework':'announcement');
+  kind.querySelector('option[value="announcement"]').disabled=Boolean(lesson);
+  by('shared-kind-label').hidden=!lesson;
+  by('shared-expiry-label').hidden=Boolean(lesson);
+  const todayKey=key(minskToday());
+  const expires=by('shared-expires');
+  expires.min=todayKey;
+  expires.max=key(shift(minskToday(),366));
+  expires.value=existing?.expires || todayKey;
+  const select=by('shared-audience');
+  for(const option of select.options)option.disabled=Boolean(lesson?.groups && option.value!=='all' && !lesson.groups.includes(option.value));
+  select.value=existing?.audience || (lesson?.groups.length===1?lesson.groups:'all');
+  by('shared-text').value=existing?.text || '';
+  by('shared-title').textContent=lesson?'Общая запись к паре':'Объявление';
+  by('shared-context').textContent=lesson?labelDate(lesson.day)+' · '+lesson.slot+' · '+lesson.title:'';
+  by('shared-error').textContent='';
+  showPreview(null);
+  dialog.showModal();
+ }
+
+ function review(){
+  const description=by('shared-text').value.trim();
+  const kind=by('shared-kind').value;
+  const audience=by('shared-audience').value;
+  const expiry=by('shared-expires');
+  const error=by('shared-error');
+  if(!description){error.textContent='Введи текст.';by('shared-text').focus();return}
+  if(!draft.lesson && (!expiry.value || !expiry.checkValidity())){
+   error.textContent='Выбери дату окончания.';expiry.focus();return;
+  }
+  error.textContent='';
+  showPreview(draft.lesson?{...draft.lesson,kind,audience,text:description}:{kind,audience,text:description,expires:expiry.value});
+  by('shared-publish').focus();
+ }
+
+ async function save(action){
+  if(busy)return;
+  const status=action==='undo'?message:by('shared-error');
+  status.textContent='';
+  const data=action==='undo'?{action}:{action,id:draft.id,revision:draft.existing?.revision??null,post:preview};
+  busy=true;
+  for(const button of dialog.querySelectorAll('button'))button.disabled=true;
+  draw();
+  try{
+   await request('/api/shared',data);
+   if(dialog.open)dialog.close();
+   await refresh(true);
+   if(!message.textContent)message.textContent={save:'Опубликовано.',delete:'Запись убрана.',undo:'Последняя правка отменена.'}[action];
+  }catch(error){
+   status.textContent=error instanceof TypeError?'Связь прервалась. Проверь, сохранилась ли запись.':error.message;
+   if(error.status===409)await refresh(true);
+  }finally{
+   busy=false;
+   for(const button of dialog.querySelectorAll('button'))button.disabled=false;
+   draw();
+  }
+ }
+
+ by('shared-add-announcement').onclick=()=>openEditor(null);
+ by('shared-undo').onclick=()=>save('undo');
+ by('shared-review').onclick=review;
+ by('shared-back').onclick=()=>showPreview(null);
+ by('shared-publish').onclick=()=>save('save');
+ by('shared-remove').onclick=()=>save('delete');
+ by('shared-close').onclick=()=>dialog.close();
+ dialog.addEventListener('cancel',event=>{if(busy)event.preventDefault()});
+ document.addEventListener('schedule:view',()=>refresh());
+ document.addEventListener('schedule:admin',()=>{
+  if(pending){
+   draw();
+  }else refresh(true);
+ });
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+ if(window.Telegram?.WebApp)refresh();
+ else by('telegram-sdk').addEventListener('load',()=>refresh(),{once:true});
+})();

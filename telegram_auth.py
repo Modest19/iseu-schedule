@@ -15,11 +15,10 @@ TELEGRAM_KEY = Ed25519PublicKey.from_public_bytes(bytes.fromhex(
 ))
 
 
-def is_telegram_admin(init_data):
+def verified_telegram_user(init_data):
     bot_id = os.getenv("TELEGRAM_BOT_ID", "").strip()
-    admin_id = os.getenv("TELEGRAM_ADMIN_ID", "").strip()
-    if not all(re.fullmatch(r"[1-9][0-9]{0,15}", value) for value in (bot_id, admin_id)):
-        return False
+    if not re.fullmatch(r"[1-9][0-9]{0,15}", bot_id):
+        return None
 
     try:
         pairs = parse_qsl(init_data, keep_blank_values=True, strict_parsing=True,
@@ -29,18 +28,18 @@ def is_telegram_admin(init_data):
             not re.fullmatch(r"[a-z][a-z0-9_]*", key) or "\n" in value or "\r" in value
             for key, value in pairs
         ):
-            return False
+            return None
 
         signature = fields.pop("signature")
         if not re.fullmatch(r"[A-Za-z0-9_-]{86}(?:==)?", signature):
-            return False
+            return None
         fields.pop("hash", None)
         auth_date = fields["auth_date"]
         if not re.fullmatch(r"[0-9]{1,12}", auth_date):
-            return False
+            return None
         age = time() - int(auth_date)
         if not -30 <= age <= MAX_INIT_DATA_AGE:
-            return False
+            return None
 
         # Telegram's signature binds all these fields to the configured bot.
         lines = [f"{bot_id}:WebAppData"]
@@ -48,6 +47,16 @@ def is_telegram_admin(init_data):
         TELEGRAM_KEY.verify(urlsafe_b64decode(signature.rstrip("=") + "=="),
                             "\n".join(lines).encode("utf-8"))
         user = json.loads(fields["user"])
-        return isinstance(user, dict) and type(user.get("id")) is int and str(user["id"]) == admin_id
+        if isinstance(user, dict) and type(user.get("id")) is int and 0 < user["id"] < 2**52:
+            return user["id"]
     except (InvalidSignature, KeyError, ValueError):
-        return False
+        pass
+    return None
+
+
+def is_admin_id(user_id):
+    return user_id is not None and str(user_id) == os.getenv("TELEGRAM_ADMIN_ID", "").strip()
+
+
+def is_telegram_admin(init_data):
+    return is_admin_id(verified_telegram_user(init_data))

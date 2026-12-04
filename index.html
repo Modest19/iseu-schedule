@@ -70,6 +70,20 @@ header::after{pointer-events:none}:root[data-theme="white"] header::after{border
 #note:empty{display:none}
 #note button{min-height:32px;padding:3px 8px;font-size:12px}
 #admin-status{font-size:13px;font-weight:650;margin:10px 2px}
+#shared-bar{margin:12px 0}
+#shared-bar button,.shared-controls button,.shared-entry button{min-height:34px;padding:4px 9px;font-size:13px}
+.shared-controls{display:flex;gap:6px;flex-wrap:wrap}
+.shared-entry{margin:7px 0;padding:9px 10px;border:1px solid var(--line);border-radius:11px;background:var(--card);font-size:14px;overflow-wrap:anywhere}
+.shared-entry p,#shared-preview p{margin:3px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.shared-entry label{display:flex;align-items:flex-start;gap:8px;cursor:pointer}
+.shared-entry label input{margin-top:5px}
+.shared-entry label input:checked + span{text-decoration:line-through}
+#shared-editor{width:min(92vw,460px);max-height:85dvh;overflow:auto;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:16px}
+#shared-editor::backdrop{background:#0008}
+#shared-editor h2{margin:0 0 7px}
+#shared-fields label{display:block;margin:9px 0}
+#shared-fields textarea{display:block;width:100%;min-height:92px;margin-top:4px;padding:7px;font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:8px}
+#shared-preview{margin:9px 0;padding:8px;border:1px solid var(--line);border-radius:8px}
 #schedule-changes{margin:12px 0;padding:10px 12px;border:1px solid var(--line);border-radius:13px;background:var(--card);font-size:14px}
 #schedule-changes summary{font-weight:650;cursor:pointer}
 #schedule-changes ul{margin:6px 0 0;padding-inline-start:20px}
@@ -117,12 +131,31 @@ main > header::after, :root[data-theme="white"] main > header::after {
 }
 </style>
 <dialog id="homework" aria-labelledby="hw-title"><h2 id="hw-title">Моё ДЗ</h2><p id="hw-lesson"></p><label>Задание<textarea id="hw-text" placeholder="Что подготовить к паре?"></textarea></label><label><input type="checkbox" id="hw-done"> Выполнено</label><div class="hw-actions"><button id="hw-save">Сохранить</button><button id="hw-close">Отмена</button><button id="hw-delete">Удалить</button></div><p id="hw-error" role="status"></p></dialog>
+<dialog id="shared-editor" aria-labelledby="shared-title">
+ <h2 id="shared-title">Общие записи</h2>
+ <p id="shared-context"></p>
+ <div id="shared-fields">
+  <label id="shared-kind-label">Запись <select id="shared-kind"><option value="homework">Общее ДЗ</option><option value="note">Пометка</option><option value="announcement">Объявление</option></select></label>
+  <label>Кому <select id="shared-audience"><option value="all">Всем</option><option value="1">1-я подгруппа</option><option value="2">2-я подгруппа</option></select></label>
+  <label id="shared-expiry-label">Показывать по <input id="shared-expires" type="date"></label>
+  <label>Текст <textarea id="shared-text" maxlength="1600"></textarea></label>
+ </div>
+ <div id="shared-preview" hidden></div>
+ <div class="shared-controls">
+  <button id="shared-review" type="button">Предпросмотр</button>
+  <button id="shared-publish" type="button" hidden>Опубликовать</button>
+  <button id="shared-back" type="button" hidden>Назад</button>
+  <button id="shared-remove" type="button" hidden>Убрать</button>
+  <button id="shared-close" type="button">Закрыть</button>
+ </div>
+ <p id="shared-error" role="status"></p>
+</dialog>
 <main><header><time id="calendar"><span></span><b></b><small></small></time><small>МГЭИ · А61МФ1</small><h1>Расписание</h1></header>
 <nav aria-label="Режим просмотра"><button id="today">Сегодня</button><button id="tomorrow">Завтра</button><button id="week">Неделя</button></nav>
 <div class="filters"><div class="group-filter" role="group" aria-label="Подгруппа"><span>Подгруппа</span><div id="subgroup"><button data-group="all">Все</button> <button data-group="1">1-я</button> <button data-group="2">2-я</button></div></div>
 <label class="theme-picker">Тема <select id="theme"><option value="green">Зелёная</option><option value="blue">Синяя</option><option value="violet">Фиолетовая</option><option value="amber">Янтарная</option><option value="teal">Бирюзовая</option><option value="berry">Ягодная</option><option value="white">Белая</option><option value="black">Чёрная</option><option value="gray">Серая</option></select></label></div>
 <div class="controls"><button aria-label="Предыдущая неделя" id="prev">←</button><strong id="range"></strong><button id="next" aria-label="Следующая неделя">→</button></div>
-<div id="days" class="days"></div><div id="changes" aria-live="polite"></div><section id="list" aria-live="polite"></section><div id="note" role="status"></div><p id="admin-status" role="status" hidden>Режим админа</p><footer style="margin-top:24px;font-size:12px;opacity:.75;text-align:center">Если что-то не так, то Святик хуесос.</footer></main>
+<div id="days" class="days"></div><section id="shared-announcements" aria-label="Объявления"></section><div id="changes" aria-live="polite"></div><section id="list" aria-live="polite"></section><div id="note" role="status"></div><section id="shared-bar" aria-label="Управление записями" hidden><p id="admin-status" role="status" hidden>Режим админа</p><div class="shared-controls"><button id="shared-add-announcement" type="button" disabled>Объявление</button><button id="shared-undo" type="button" disabled>Отменить последнюю правку</button></div><p id="shared-message" role="status"></p></section><footer style="margin-top:24px;font-size:12px;opacity:.75;text-align:center">Если что-то не так, то Святик хуесос.</footer></main>
 <script>
 
 const by=id=>document.getElementById(id);
@@ -387,6 +420,12 @@ function homeworkButton(card,day,row){
 function lessonCard(parent,day,row){
   const [time,subject,...details]=row.split(' · ');
   const card=tag(parent,'article','');
+  if(subject){
+   card.dataset.sharedDay=day;
+   card.dataset.sharedSlot=time;
+   card.dataset.sharedSubject=subject;
+   card.dataset.sharedGroups=[...new Set(subgroupNumbers(row))].sort().join('');
+  }
   const head=tag(card,'div','');
   head.className='lesson-head';
   tag(head,'time',time);
@@ -463,6 +502,7 @@ function layoutToday(now){
  }
  past.hidden=!finished.length;
  summary.textContent='Уже прошли · '+finished.length;
+ document.dispatchEvent(new Event('schedule:view'));
 }
 async function afterDay(now,version,sequence){
  const box=by('after-day');
@@ -485,6 +525,7 @@ async function afterDay(now,version,sequence){
   for(const row of next)lessonCard(fragment,date,row).className='upcoming';
   box.replaceChildren(fragment);
   box.dataset.key=signature;
+  document.dispatchEvent(new Event('schedule:view'));
   return;
  }
 }
@@ -554,6 +595,7 @@ async function render(){
   }
   visibleMonday=monday;
   visibleWeek=data;
+  if(!todayView)document.dispatchEvent(new Event('schedule:view'));
   updateStatus();
  }
  function checked(at){
@@ -572,6 +614,7 @@ async function render(){
   list.textContent='';
   const latest=Object.keys(savedWeeks).pop();
   if(latest)tag(list,'button','Последняя сохранённая неделя').onclick=()=>select(new Date(latest+'T00:00:00Z'),true);
+  document.dispatchEvent(new Event('schedule:view'));
  }
  const delays=[5,15];
  for(let attempt=0;attempt<=delays.length;attempt++){
@@ -607,9 +650,15 @@ async function checkTelegramAdmin(){
  if(!initData)return;
  try{
   const response=await fetch('/api/admin/status',{method:'POST',body:initData});
-  if(response.ok && (await response.json()).admin===true)by('admin-status').hidden=false;
+  if(response.ok && (await response.json()).admin===true){
+   by('admin-status').hidden=false;
+   by('shared-bar').hidden=false;
+   document.dispatchEvent(new Event('schedule:admin'));
+  }
  }catch{}
 }
 if(window.Telegram?.WebApp)checkTelegramAdmin();
 else by('telegram-sdk').addEventListener('load',checkTelegramAdmin,{once:true});
-</script></html>
+</script>
+<script defer src="/shared.js"></script>
+</html>

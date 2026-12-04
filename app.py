@@ -7,6 +7,7 @@ from time import monotonic
 from urllib.parse import parse_qs
 
 from source import DEFAULT, Schedule, SourceError
+from shared_posts import shared_response
 from telegram_auth import MAX_INIT_DATA_BYTES, is_telegram_admin
 
 ROOT = Path(__file__).resolve().parent
@@ -57,6 +58,14 @@ def app(env, start):
     elif path == "/schedule-worker.js":
         mime = "application/javascript"
         body = WORKER
+    elif path == "/shared.js":
+        mime = "application/javascript"
+        body = (ROOT / "shared.js").read_bytes()
+    elif path == "/api/shared":
+        status, response = shared_response(env)
+        body = json.dumps(response, ensure_ascii=False).encode("utf-8")
+        if status.startswith("405"):
+            headers.append(("Allow", "GET, POST"))
     elif path == "/api/admin/status":
         body = b'{"admin":false}'
         if env["REQUEST_METHOD"] != "POST":
