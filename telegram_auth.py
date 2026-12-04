@@ -54,8 +54,15 @@ def verified_telegram_user(init_data):
     return None
 
 
-def is_admin_id(user_id):
+def is_primary_admin_id(user_id):
     return user_id is not None and str(user_id) == os.getenv("TELEGRAM_ADMIN_ID", "").strip()
+
+
+def is_admin_id(user_id):
+    if user_id is None:
+        return False
+    extra_ids = os.getenv("TELEGRAM_EXTRA_ADMIN_IDS", "").split(",")
+    return is_primary_admin_id(user_id) or any(str(user_id) == item.strip() for item in extra_ids)
 
 
 def is_telegram_admin(init_data):

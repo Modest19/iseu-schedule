@@ -11,7 +11,7 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from telegram_auth import MAX_INIT_DATA_BYTES, is_admin_id, verified_telegram_user
+from telegram_auth import MAX_INIT_DATA_BYTES, is_admin_id, is_primary_admin_id, verified_telegram_user
 
 MINSK = ZoneInfo("Europe/Minsk")
 TABLE_LOCK = 61741301
@@ -69,25 +69,35 @@ def ensure_tables(dsn):
                         (id uuid PRIMARY KEY, payload jsonb NOT NULL)""")
         conn.execute("""CREATE TABLE IF NOT EXISTS schedule_shared_undo
                         (slot boolean PRIMARY KEY CHECK (slot), post_id uuid NOT NULL, previous jsonb)""")
+        conn.execute("ALTER TABLE schedule_shared_undo ADD COLUMN IF NOT EXISTS actor_id bigint")
 
 
-def list_posts(conn, monday, today, admin):
+def list_posts(conn, monday, today, admin_id):
     rows = conn.execute("""SELECT payload FROM schedule_shared_posts
         WHERE (payload->>'day' >= %s AND payload->>'day' < %s)
            OR (payload->>'kind' = 'announcement' AND payload->>'expires' >= %s)
         ORDER BY id""", (monday.isoformat(), (monday + timedelta(days=7)).isoformat(), today.isoformat()))
     posts = [row["payload"] for row in rows]
-    can_undo = admin and conn.execute("SELECT 1 FROM schedule_shared_undo WHERE slot").fetchone() is not None
+    can_undo = admin_id is not None and conn.execute(
+        """SELECT 1 FROM schedule_shared_undo
+           WHERE slot AND (actor_id = %s OR (actor_id IS NULL AND %s))""",
+        (admin_id, is_primary_admin_id(admin_id)),
+    ).fetchone() is not None
     return {"posts": posts, "canUndo": can_undo}
 
 
-def write_post(conn, request, today):
+def write_post(conn, request, today, admin_id):
     action = request.get("action")
     if action not in ("undo", "save", "delete"):
         raise ValueError()
     conn.execute("SELECT pg_advisory_xact_lock(%s)", (REVISION_LOCK,))
     if action == "undo":
-        undo = conn.execute("DELETE FROM schedule_shared_undo WHERE slot RETURNING post_id, previous").fetchone()
+        undo = conn.execute(
+            """DELETE FROM schedule_shared_undo
+               WHERE slot AND (actor_id = %s OR (actor_id IS NULL AND %s))
+               RETURNING post_id, previous""",
+            (admin_id, is_primary_admin_id(admin_id)),
+        ).fetchone()
         if undo is None:
             raise RevisionConflict()
         if undo["previous"] is None:
@@ -112,9 +122,11 @@ def write_post(conn, request, today):
         payload.update(id=str(post_id), revision=str(uuid4()))
         put_post(conn, post_id, payload)
 
-    conn.execute("""INSERT INTO schedule_shared_undo (slot, post_id, previous) VALUES (true, %s, %s)
-        ON CONFLICT (slot) DO UPDATE SET post_id = EXCLUDED.post_id, previous = EXCLUDED.previous""",
-        (post_id, Jsonb(previous) if previous is not None else None))
+    conn.execute("""INSERT INTO schedule_shared_undo (slot, post_id, previous, actor_id)
+        VALUES (true, %s, %s, %s)
+        ON CONFLICT (slot) DO UPDATE
+        SET post_id = EXCLUDED.post_id, previous = EXCLUDED.previous, actor_id = EXCLUDED.actor_id""",
+        (post_id, Jsonb(previous) if previous is not None else None, admin_id))
 
 
 def put_post(conn, post_id, payload):
@@ -158,8 +170,8 @@ def shared_response(env):
         ensure_tables(dsn)
         with psycopg.connect(dsn, connect_timeout=5, row_factory=dict_row) as conn:
             if method == "GET":
-                return "200 OK", list_posts(conn, monday, today, admin)
-            write_post(conn, request, today)
+                return "200 OK", list_posts(conn, monday, today, user if admin else None)
+            write_post(conn, request, today, user)
             return "200 OK", {"ok": True}
     except (ValueError, RecursionError):
         return "400 Bad Request", {"error": "Проверь текст, подгруппу и дату."}
