@@ -70,7 +70,13 @@ header::after{pointer-events:none}:root[data-theme="white"] header::after{border
 #note:empty{display:none}
 #note button{min-height:32px;padding:3px 8px;font-size:12px}
 #shared-bar{margin:14px 0;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
-#admin-status{font-size:13px;font-weight:700;margin:0 0 8px}
+#admin-status:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;font-size:13px;font-weight:700;cursor:pointer}
+#shared-admin-toggle{appearance:none;display:inline-grid;align-items:center;width:40px;height:24px;padding:2px;margin:0;border:1px solid var(--ink);border-radius:20px;background:var(--paper);cursor:pointer}
+#shared-admin-toggle::before{content:"";width:16px;height:16px;border-radius:50%;background:var(--ink)}
+#shared-admin-toggle:checked{justify-items:end;background:var(--leaf);border-color:var(--leaf)}
+#shared-admin-toggle:checked::before{background:#fff}
+#shared-admin-toggle:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+#shared-admin-actions:not([hidden]){margin-top:8px}
 .shared-controls{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .shared-controls button{min-height:40px;padding:7px 11px;font-size:13px;font-weight:650}
 .shared-primary{background:var(--leaf);border-color:var(--leaf);color:#fff}
@@ -177,7 +183,22 @@ main > header::after, :root[data-theme="white"] main > header::after {
 <div class="filters"><div class="group-filter" role="group" aria-label="Подгруппа"><span>Подгруппа</span><div id="subgroup"><button data-group="all">Все</button> <button data-group="1">1-я</button> <button data-group="2">2-я</button></div></div>
 <label class="theme-picker">Тема <select id="theme"><option value="green">Зелёная</option><option value="blue">Синяя</option><option value="violet">Фиолетовая</option><option value="amber">Янтарная</option><option value="teal">Бирюзовая</option><option value="berry">Ягодная</option><option value="white">Белая</option><option value="black">Чёрная</option><option value="gray">Серая</option></select></label></div>
 <div class="controls"><button aria-label="Предыдущая неделя" id="prev">←</button><strong id="range"></strong><button id="next" aria-label="Следующая неделя">→</button></div>
-<div id="days" class="days"></div><section id="shared-announcements" aria-label="Объявления"></section><div id="changes" aria-live="polite"></div><section id="list" aria-live="polite"></section><div id="note" role="status"></div><section id="shared-bar" aria-label="Управление записями" hidden><p id="admin-status" role="status" hidden>Режим админа</p><div class="shared-controls"><button id="shared-add-announcement" class="shared-primary" type="button" disabled>＋ Объявление</button><button id="shared-undo" type="button" disabled>Отменить последнюю правку</button></div><p id="shared-message" role="status"></p></section><footer style="margin-top:24px;font-size:12px;opacity:.75;text-align:center">Если что-то не так, то Святик хуесос.</footer></main>
+<div id="days" class="days"></div>
+<section id="shared-announcements" aria-label="Объявления"></section>
+<div id="changes" aria-live="polite"></div>
+<section id="list" aria-live="polite"></section>
+<div id="note" role="status"></div>
+<section id="shared-bar" aria-label="Управление записями" hidden>
+ <label id="admin-status" hidden>Режим админа <input id="shared-admin-toggle" type="checkbox" role="switch"></label>
+ <div id="shared-admin-actions" hidden>
+  <div class="shared-controls">
+   <button id="shared-add-announcement" class="shared-primary" type="button" disabled>＋ Объявление</button>
+   <button id="shared-undo" type="button" disabled>Отменить последнюю правку</button>
+  </div>
+  <p id="shared-message" role="status"></p>
+ </div>
+</section>
+<footer style="margin-top:24px;font-size:12px;opacity:.75;text-align:center">Если что-то не так, то Святик хуесос.</footer></main>
 <script>
 
 const by=id=>document.getElementById(id);

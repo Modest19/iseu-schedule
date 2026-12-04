@@ -3,6 +3,8 @@
  const audiences={all:'Всем','1':'1-я подгруппа','2':'2-я подгруппа'};
  const dialog=by('shared-editor');
  const message=by('shared-message');
+ const adminToggle=by('shared-admin-toggle');
+ const adminActions=by('shared-admin-actions');
  let currentWeek='';
  let entries=[];
  let loadedAt=0;
@@ -13,6 +15,7 @@
  let busy=false;
 
  const isAdmin=()=>!by('admin-status').hidden;
+ const isEditing=()=>isAdmin() && (adminToggle?.checked??true);
  const applies=post=>group==='all' || post.audience==='all' || post.audience===group;
  const subjectKey=subject=>subject.replace(/\[\s*[12]\s*п\s*\/\s*гр\s*\]/gi,'').trim().toLocaleLowerCase('ru');
  const labelDate=day=>fmt(new Date(day+'T00:00:00Z'),{day:'numeric',month:'long'});
@@ -56,7 +59,7 @@
    check.onchange=()=>saveLocal(localKey,check.checked);
    tag(checkLabel,'span',post.text);
   }else tag(entry,'p',post.text);
-  if(isAdmin()){
+  if(isEditing()){
    addButton(entry,'Изменить',()=>{
     const card=container.closest('article');
     openEditor(card?lessonFor(card):null,post);
@@ -86,15 +89,16 @@
     area.className='shared-card-posts';
     posts.forEach(post=>showEntry(area,post));
    }
-   if(isAdmin() && loadedAt){
+   if(isEditing() && loadedAt){
     const add=addButton(card.querySelector('.lesson-title'),'＋',()=>openEditor(lesson),busy);
     add.className='shared-add';
     add.title='Добавить общее';
     add.setAttribute('aria-label','Добавить общее');
    }
   }
-  by('shared-add-announcement').disabled=!loadedAt || busy;
-  by('shared-undo').disabled=!canUndo || busy;
+  if(adminActions)adminActions.hidden=!isEditing();
+  by('shared-add-announcement').disabled=!isEditing() || !loadedAt || busy;
+  by('shared-undo').disabled=!isEditing() || !canUndo || busy;
   by('shared-undo').hidden=!canUndo;
  }
 
@@ -161,6 +165,7 @@
  }
 
  function openEditor(lesson,existing=null){
+  if(!isEditing())return;
   draft={id:existing?.id || crypto.randomUUID(),lesson,existing};
   const kind=by('shared-kind');
   kind.value=existing?.kind || (lesson?'homework':'announcement');
@@ -199,7 +204,7 @@
  }
 
  async function save(action){
-  if(busy)return;
+  if(busy || !isEditing())return;
   const status=action==='undo'?message:by('shared-error');
   status.textContent='';
   const data=action==='undo'?{action}:{action,id:draft.id,revision:draft.existing?.revision??null,post:preview};
@@ -228,6 +233,15 @@
  by('shared-publish').onclick=()=>save('save');
  by('shared-remove').onclick=()=>save('delete');
  by('shared-close').onclick=()=>dialog.close();
+ if(adminToggle){
+  adminToggle.checked=readLocal('admin-mode')===true;
+  adminToggle.onchange=()=>{
+   if(!isAdmin())return;
+   saveLocal('admin-mode',adminToggle.checked);
+   if(adminToggle.checked)refresh(true);
+   else draw();
+  };
+ }
  dialog.addEventListener('cancel',event=>{if(busy)event.preventDefault()});
  document.addEventListener('schedule:view',()=>refresh());
  document.addEventListener('schedule:admin',()=>{
