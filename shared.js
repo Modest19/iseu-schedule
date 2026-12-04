@@ -39,10 +39,14 @@
  function showEntry(container,post){
   const entry=tag(container,'div','');
   entry.className='shared-entry';
-  let label=kinds[post.kind];
-  if(post.audience!=='all')label+=' · '+audiences[post.audience];
-  if(post.kind==='announcement')label+=' · по '+labelDate(post.expires);
-  tag(entry,'strong',label);
+  entry.dataset.kind=post.kind;
+  const heading=tag(entry,'div','');
+  heading.className='shared-entry-head';
+  tag(heading,'strong',kinds[post.kind]);
+  const details=[];
+  if(post.audience!=='all')details.push(audiences[post.audience]);
+  if(post.kind==='announcement')details.push('по '+labelDate(post.expires));
+  if(details.length)tag(heading,'span',details.join(' · ')).className='shared-entry-meta';
   if(post.kind==='homework'){
    const checkLabel=tag(entry,'label','');
    const check=tag(checkLabel,'input','');
@@ -56,7 +60,7 @@
    addButton(entry,'Изменить',()=>{
     const card=container.closest('article');
     openEditor(card?lessonFor(card):null,post);
-   },busy);
+   },busy).className='shared-edit';
   }
  }
 
@@ -75,19 +79,23 @@
   }
   for(const {card,lesson} of cards){
    card.querySelector('.shared-card-posts')?.remove();
+   card.querySelector('.shared-add')?.remove();
    const posts=visible.get(card) || [];
-   if(!posts.length && !(isAdmin() && loadedAt))continue;
-   const area=tag(card,'div','');
-   area.className='shared-card-posts';
-   posts.forEach(post=>showEntry(area,post));
+   if(posts.length){
+    const area=tag(card,'div','');
+    area.className='shared-card-posts';
+    posts.forEach(post=>showEntry(area,post));
+   }
    if(isAdmin() && loadedAt){
-    const controls=tag(area,'div','');
-    controls.className='shared-controls';
-    addButton(controls,'Добавить общее',()=>openEditor(lesson),busy);
+    const add=addButton(card.querySelector('.lesson-title'),'＋',()=>openEditor(lesson),busy);
+    add.className='shared-add';
+    add.title='Добавить общее';
+    add.setAttribute('aria-label','Добавить общее');
    }
   }
   by('shared-add-announcement').disabled=!loadedAt || busy;
   by('shared-undo').disabled=!canUndo || busy;
+  by('shared-undo').hidden=!canUndo;
  }
 
  async function request(url,body){

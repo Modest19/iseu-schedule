@@ -69,21 +69,43 @@ header::after{pointer-events:none}:root[data-theme="white"] header::after{border
 #note{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin:7px 2px 0;font-size:12px;line-height:1.3}
 #note:empty{display:none}
 #note button{min-height:32px;padding:3px 8px;font-size:12px}
-#admin-status{font-size:13px;font-weight:650;margin:10px 2px}
-#shared-bar{margin:12px 0}
-#shared-bar button,.shared-controls button,.shared-entry button{min-height:34px;padding:4px 9px;font-size:13px}
-.shared-controls{display:flex;gap:6px;flex-wrap:wrap}
-.shared-entry{margin:7px 0;padding:9px 10px;border:1px solid var(--line);border-radius:11px;background:var(--card);font-size:14px;overflow-wrap:anywhere}
-.shared-entry p,#shared-preview p{margin:3px 0;white-space:pre-wrap;overflow-wrap:anywhere}
-.shared-entry label{display:flex;align-items:flex-start;gap:8px;cursor:pointer}
-.shared-entry label input{margin-top:5px}
-.shared-entry label input:checked + span{text-decoration:line-through}
-#shared-editor{width:min(92vw,460px);max-height:85dvh;overflow:auto;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:16px}
-#shared-editor::backdrop{background:#0008}
-#shared-editor h2{margin:0 0 7px}
-#shared-fields label{display:block;margin:9px 0}
-#shared-fields textarea{display:block;width:100%;min-height:92px;margin-top:4px;padding:7px;font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:8px}
-#shared-preview{margin:9px 0;padding:8px;border:1px solid var(--line);border-radius:8px}
+#shared-bar{margin:14px 0;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+#admin-status{font-size:13px;font-weight:700;margin:0 0 8px}
+.shared-controls{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.shared-controls button{min-height:40px;padding:7px 11px;font-size:13px;font-weight:650}
+.shared-primary{background:var(--leaf);border-color:var(--leaf);color:#fff}
+.shared-primary:disabled{opacity:.55}
+#shared-message,#shared-error{font-size:13px;margin:6px 0}
+#shared-message:empty,#shared-context:empty,#shared-error:empty{display:none}
+#shared-announcements{display:grid;gap:6px}
+#shared-announcements:not(:empty){margin:12px 0}
+.shared-card-posts{display:grid;gap:6px;margin-top:8px}
+.shared-entry{padding:9px 10px;border-inline-start:3px solid var(--accent-border,var(--line));border-radius:9px;background:var(--next);font-size:14px;overflow-wrap:anywhere}
+.shared-entry[data-kind="announcement"]{border-inline-start-color:var(--accent-border,var(--leaf))}
+.shared-entry-head{display:flex;align-items:baseline;justify-content:space-between;gap:4px 10px;flex-wrap:wrap;font-size:12px}
+.shared-entry-head strong{font-weight:750}
+.shared-entry-meta{opacity:.76}
+.shared-entry p,#shared-preview p{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.shared-entry label{display:flex;align-items:flex-start;gap:8px;margin-top:4px;cursor:pointer;white-space:pre-wrap}
+.shared-entry label input{flex:none;margin:4px 0 0;accent-color:var(--leaf)}
+.shared-entry label input:checked + span{text-decoration:line-through;opacity:.72}
+.shared-entry .shared-edit{border:0;background:transparent;color:inherit;padding:5px 0;min-height:34px;font-size:12px;text-decoration:underline;text-underline-offset:2px}
+.lesson-title:has(.shared-add){padding-right:76px;min-height:44px;display:flow-root}
+.lesson-title .shared-add{position:absolute;inset-inline-end:30px;top:50%;transform:translateY(-50%);min-height:44px;width:44px;padding:0;border:0;background:transparent;color:inherit;font-size:23px}
+#shared-editor{width:min(calc(100% - 24px),460px);max-height:85dvh;overflow:auto;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:20px;padding:18px}
+#shared-editor::backdrop{background:#0009}
+#shared-editor h2{margin:0;font-size:21px}
+#shared-context{margin:4px 0 12px;font-size:13px;opacity:.8}
+#shared-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+#shared-fields[hidden]{display:none}
+#shared-fields label{display:grid;gap:4px;font-size:13px;font-weight:650;min-width:0}
+#shared-fields label[hidden]{display:none}
+#shared-fields label:has(textarea){grid-column:1/-1}
+#shared-fields select,#shared-fields input,#shared-fields textarea{width:100%;min-width:0;min-height:40px;padding:6px 8px;font:16px system-ui;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:8px}
+#shared-fields textarea{min-height:104px;resize:vertical;line-height:1.4}
+#shared-preview{margin:12px 0;padding:11px;border-inline-start:3px solid var(--accent-border,var(--leaf));border-radius:9px;background:var(--next)}
+#shared-editor .shared-controls{border-top:1px solid var(--line);padding-top:10px}
+#shared-close{margin-inline-start:auto}
 #schedule-changes{margin:12px 0;padding:10px 12px;border:1px solid var(--line);border-radius:13px;background:var(--card);font-size:14px}
 #schedule-changes summary{font-weight:650;cursor:pointer}
 #schedule-changes ul{margin:6px 0 0;padding-inline-start:20px}
@@ -138,24 +160,24 @@ main > header::after, :root[data-theme="white"] main > header::after {
   <label id="shared-kind-label">Запись <select id="shared-kind"><option value="homework">Общее ДЗ</option><option value="note">Пометка</option><option value="announcement">Объявление</option></select></label>
   <label>Кому <select id="shared-audience"><option value="all">Всем</option><option value="1">1-я подгруппа</option><option value="2">2-я подгруппа</option></select></label>
   <label id="shared-expiry-label">Показывать по <input id="shared-expires" type="date"></label>
-  <label>Текст <textarea id="shared-text" maxlength="1600"></textarea></label>
+  <label>Текст <textarea id="shared-text" maxlength="1600" placeholder="Напиши, что нужно знать группе"></textarea></label>
  </div>
  <div id="shared-preview" hidden></div>
+ <p id="shared-error" role="status"></p>
  <div class="shared-controls">
-  <button id="shared-review" type="button">Предпросмотр</button>
-  <button id="shared-publish" type="button" hidden>Опубликовать</button>
+  <button id="shared-review" class="shared-primary" type="button">Предпросмотр</button>
+  <button id="shared-publish" class="shared-primary" type="button" hidden>Опубликовать</button>
   <button id="shared-back" type="button" hidden>Назад</button>
   <button id="shared-remove" type="button" hidden>Убрать</button>
   <button id="shared-close" type="button">Закрыть</button>
  </div>
- <p id="shared-error" role="status"></p>
 </dialog>
 <main><header><time id="calendar"><span></span><b></b><small></small></time><small>МГЭИ · А61МФ1</small><h1>Расписание</h1></header>
 <nav aria-label="Режим просмотра"><button id="today">Сегодня</button><button id="tomorrow">Завтра</button><button id="week">Неделя</button></nav>
 <div class="filters"><div class="group-filter" role="group" aria-label="Подгруппа"><span>Подгруппа</span><div id="subgroup"><button data-group="all">Все</button> <button data-group="1">1-я</button> <button data-group="2">2-я</button></div></div>
 <label class="theme-picker">Тема <select id="theme"><option value="green">Зелёная</option><option value="blue">Синяя</option><option value="violet">Фиолетовая</option><option value="amber">Янтарная</option><option value="teal">Бирюзовая</option><option value="berry">Ягодная</option><option value="white">Белая</option><option value="black">Чёрная</option><option value="gray">Серая</option></select></label></div>
 <div class="controls"><button aria-label="Предыдущая неделя" id="prev">←</button><strong id="range"></strong><button id="next" aria-label="Следующая неделя">→</button></div>
-<div id="days" class="days"></div><section id="shared-announcements" aria-label="Объявления"></section><div id="changes" aria-live="polite"></div><section id="list" aria-live="polite"></section><div id="note" role="status"></div><section id="shared-bar" aria-label="Управление записями" hidden><p id="admin-status" role="status" hidden>Режим админа</p><div class="shared-controls"><button id="shared-add-announcement" type="button" disabled>Объявление</button><button id="shared-undo" type="button" disabled>Отменить последнюю правку</button></div><p id="shared-message" role="status"></p></section><footer style="margin-top:24px;font-size:12px;opacity:.75;text-align:center">Если что-то не так, то Святик хуесос.</footer></main>
+<div id="days" class="days"></div><section id="shared-announcements" aria-label="Объявления"></section><div id="changes" aria-live="polite"></div><section id="list" aria-live="polite"></section><div id="note" role="status"></div><section id="shared-bar" aria-label="Управление записями" hidden><p id="admin-status" role="status" hidden>Режим админа</p><div class="shared-controls"><button id="shared-add-announcement" class="shared-primary" type="button" disabled>＋ Объявление</button><button id="shared-undo" type="button" disabled>Отменить последнюю правку</button></div><p id="shared-message" role="status"></p></section><footer style="margin-top:24px;font-size:12px;opacity:.75;text-align:center">Если что-то не так, то Святик хуесос.</footer></main>
 <script>
 
 const by=id=>document.getElementById(id);
