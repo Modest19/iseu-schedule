@@ -106,9 +106,15 @@ header::after{pointer-events:none}:root[data-theme="white"] header::after{border
 :root:is([data-theme="black"],[data-theme="gray"]){
  --notice-bg:#402b18;--notice-ink:#fff1d2;--notice-edge:#de9b48;--notice-label-bg:#ffcb7c;--notice-label-ink:#402305;
 }
+:root[data-theme="amber"]{
+ --notice-bg:#e9edff;--notice-ink:#202649;--notice-edge:#4b59ab;--notice-label-bg:#404c9e;--notice-label-ink:#fff;
+}
 @media(prefers-color-scheme:dark){
  :root:not([data-theme="white"]){
   --notice-bg:#402b18;--notice-ink:#fff1d2;--notice-edge:#de9b48;--notice-label-bg:#ffcb7c;--notice-label-ink:#402305;
+ }
+ :root[data-theme="amber"]{
+  --notice-bg:#252c54;--notice-ink:#f0f2ff;--notice-edge:#9caaff;--notice-label-bg:#b9c3ff;--notice-label-ink:#1b234c;
  }
 }
 .shared-entry label{display:flex;align-items:flex-start;gap:8px;margin-top:4px;cursor:pointer;white-space:pre-wrap}
