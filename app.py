@@ -3,10 +3,13 @@ import os
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
-from threading import Lock
+from functools import lru_cache
 from pathlib import Path
+from threading import Lock
 from time import monotonic, time
 from urllib.parse import parse_qs
+
+import psycopg
 
 from source import DEFAULT, Schedule, SourceError
 from shared_posts import shared_response
@@ -19,8 +22,69 @@ WEEK_TTL = 120
 WEEK_CACHE_SIZE = 48
 week_cache = OrderedDict()
 week_refreshes = {}
+week_snapshot_reads = {}
 week_lock = Lock()
 week_workers = ThreadPoolExecutor(max_workers=4)
+
+
+def read_week_snapshot(monday):
+    dsn = os.getenv("DATABASE_URL", "").strip()
+    if not dsn:
+        return None
+
+    try:
+        with psycopg.connect(dsn, connect_timeout=3) as conn:
+            conn.execute("SET LOCAL statement_timeout = '2s'")
+            row = conn.execute(
+                "SELECT body, checked_at FROM schedule_week_snapshots WHERE monday = %s",
+                (monday,),
+            ).fetchone()
+        if row:
+            body, checked_at = row
+            age = max(0, time() - checked_at / 1000)
+            return body, checked_at, monotonic() - age
+    except psycopg.Error:
+        return None
+    return None
+
+
+@lru_cache(maxsize=1)
+def ensure_week_snapshot_table(dsn):
+    with psycopg.connect(dsn, connect_timeout=3) as conn:
+        conn.execute("SET LOCAL statement_timeout = '2s'")
+        conn.execute("SELECT pg_advisory_xact_lock(%s)", (61741303,))
+        conn.execute("""CREATE TABLE IF NOT EXISTS schedule_week_snapshots (
+            monday date PRIMARY KEY, body bytea NOT NULL, checked_at bigint NOT NULL
+        )""")
+
+
+def save_week_snapshot(monday, body, checked_at):
+    dsn = os.getenv("DATABASE_URL", "").strip()
+    if not dsn:
+        return
+
+    try:
+        ensure_week_snapshot_table(dsn)
+        with psycopg.connect(dsn, connect_timeout=3) as conn:
+            conn.execute("SET LOCAL statement_timeout = '2s'")
+            conn.execute(
+                """INSERT INTO schedule_week_snapshots (monday, body, checked_at)
+                VALUES (%s, %s, %s)
+                ON CONFLICT (monday) DO UPDATE
+                SET body = EXCLUDED.body, checked_at = EXCLUDED.checked_at
+                WHERE schedule_week_snapshots.checked_at < EXCLUDED.checked_at""",
+                (monday, body, checked_at),
+            )
+    except psycopg.Error:
+        # The in-memory copy stays available even if it cannot be saved.
+        return
+
+
+def cache_week(monday, record):
+    week_cache[monday] = record
+    week_cache.move_to_end(monday)
+    if len(week_cache) > WEEK_CACHE_SIZE:
+        week_cache.popitem(last=False)
 
 
 def refresh_week(monday):
@@ -31,10 +95,8 @@ def refresh_week(monday):
         body = json.dumps({d.isoformat(): lessons for d, lessons in days.items()}, ensure_ascii=False).encode()
         record = body, int(time() * 1000), monotonic()
         with week_lock:
-            week_cache[monday] = record
-            week_cache.move_to_end(monday)
-            if len(week_cache) > WEEK_CACHE_SIZE:
-                week_cache.popitem(last=False)
+            cache_week(monday, record)
+        week_workers.submit(save_week_snapshot, monday, record[0], record[1])
         return record
     finally:
         with week_lock:
@@ -42,7 +104,21 @@ def refresh_week(monday):
 
 
 def timetable(monday, wait_for_refresh=False):
+    snapshot_read = None
     with week_lock:
+        if monday not in week_cache and monday not in week_refreshes:
+            snapshot_read = week_snapshot_reads.get(monday)
+            if snapshot_read is None:
+                snapshot_read = week_workers.submit(read_week_snapshot, monday)
+                week_snapshot_reads[monday] = snapshot_read
+
+    snapshot = snapshot_read.result() if snapshot_read is not None else None
+    with week_lock:
+        if snapshot_read is not None and week_snapshot_reads.get(monday) is snapshot_read:
+            del week_snapshot_reads[monday]
+            if snapshot is not None:
+                cache_week(monday, snapshot)
+
         saved = week_cache.get(monday)
         if saved:
             week_cache.move_to_end(monday)
