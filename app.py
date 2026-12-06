@@ -1,9 +1,11 @@
 import json
 import os
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
-from functools import lru_cache
+from threading import Lock
 from pathlib import Path
-from time import monotonic
+from time import monotonic, time
 from urllib.parse import parse_qs
 
 from source import DEFAULT, Schedule, SourceError
@@ -13,12 +15,48 @@ from telegram_auth import MAX_INIT_DATA_BYTES, is_telegram_admin
 ROOT = Path(__file__).resolve().parent
 
 
-@lru_cache(maxsize=48)
-def timetable(monday, period):
-    days = Schedule().week(DEFAULT, monday)
-    if any(not monday <= d < monday + timedelta(days=7) for d in days):
-        raise SourceError("Сайт вернул расписание другой недели.")
-    return json.dumps({d.isoformat(): lessons for d, lessons in days.items()}, ensure_ascii=False).encode()
+WEEK_TTL = 120
+WEEK_CACHE_SIZE = 48
+week_cache = OrderedDict()
+week_refreshes = {}
+week_lock = Lock()
+week_workers = ThreadPoolExecutor(max_workers=4)
+
+
+def refresh_week(monday):
+    try:
+        days = Schedule().week(DEFAULT, monday)
+        if any(not monday <= d < monday + timedelta(days=7) for d in days):
+            raise SourceError("Сайт вернул расписание другой недели.")
+        body = json.dumps({d.isoformat(): lessons for d, lessons in days.items()}, ensure_ascii=False).encode()
+        record = body, int(time() * 1000), monotonic()
+        with week_lock:
+            week_cache[monday] = record
+            week_cache.move_to_end(monday)
+            if len(week_cache) > WEEK_CACHE_SIZE:
+                week_cache.popitem(last=False)
+        return record
+    finally:
+        with week_lock:
+            week_refreshes.pop(monday)
+
+
+def timetable(monday, wait_for_refresh=False):
+    with week_lock:
+        saved = week_cache.get(monday)
+        if saved:
+            week_cache.move_to_end(monday)
+            if monotonic() - saved[2] < WEEK_TTL:
+                return saved[0], saved[1], False
+        refresh = week_refreshes.get(monday)
+        if refresh is None:
+            refresh = week_workers.submit(refresh_week, monday)
+            week_refreshes[monday] = refresh
+        if saved and not wait_for_refresh:
+            return saved[0], saved[1], True
+
+    body, checked_at, _ = refresh.result()
+    return body, checked_at, False
 
 
 # Keep the app shell available when a previously opened Mini App loses connectivity.
@@ -84,14 +122,18 @@ def app(env, start):
                 status = "400 Bad Request"
     elif path == "/api/week":
         try:
-            monday = date.fromisoformat(parse_qs(env["QUERY_STRING"]).get("date", [""])[0])
+            params = parse_qs(env["QUERY_STRING"])
+            monday = date.fromisoformat(params.get("date", [""])[0])
             if monday.weekday() or abs((monday - date.today()).days) > 365:
                 raise ValueError()
         except ValueError:
             status, body = "400 Bad Request", b"{}"
         else:
             try:
-                body = timetable(monday, int(monotonic() // 120))
+                body, checked_at, stale = timetable(monday, params.get("fresh") == ["1"])
+                headers.append(("X-Schedule-Checked-At", str(checked_at)))
+                if stale:
+                    headers.append(("X-Schedule-Stale", "1"))
             except Exception as exc:
                 msg = str(exc) if isinstance(exc, SourceError) else "Не удалось получить расписание с сайта института."
                 status, body = "503 Service Unavailable", json.dumps({"error": msg}).encode()
