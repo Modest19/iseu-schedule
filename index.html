@@ -735,8 +735,10 @@ async function render(){
 }
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/schedule-worker.js').catch(()=>{});
 render();
-async function checkTelegramAdmin(){
- const initData=window.Telegram?.WebApp?.initData;
+async function initializeTelegram(){
+ const webApp=window.Telegram?.WebApp;
+ webApp?.ready?.();
+ const initData=webApp?.initData;
  if(!initData)return;
  try{
   const response=await fetch('/api/admin/status',{method:'POST',body:initData});
@@ -747,8 +749,8 @@ async function checkTelegramAdmin(){
   }
  }catch{}
 }
-if(window.Telegram?.WebApp)checkTelegramAdmin();
-else by('telegram-sdk').addEventListener('load',checkTelegramAdmin,{once:true});
+if(window.Telegram?.WebApp)initializeTelegram();
+else by('telegram-sdk').addEventListener('load',initializeTelegram,{once:true});
 </script>
 <script defer src="/shared.js"></script>
 </html>
