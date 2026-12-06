@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: iseu-schedule-static-test
+    runtime: static
+    branch: static-render-test
+    buildCommand: mkdir -p dist && cp index.html shared.js schedule-worker.js dist/
+    staticPublishPath: ./dist
+    routes:
+      - type: rewrite
+        source: /api/*
+        destination: https://iseu-schedule.onrender.com/api/*
