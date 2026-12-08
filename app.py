@@ -27,22 +27,32 @@ week_lock = Lock()
 week_workers = ThreadPoolExecutor(max_workers=4)
 
 
+def select_week_snapshot(conn, monday):
+    return conn.execute(
+        "SELECT body, checked_at, previous_body FROM schedule_week_snapshots WHERE monday = %s",
+        (monday,),
+    ).fetchone()
+
+
 def read_week_snapshot(monday):
     dsn = os.getenv("DATABASE_URL", "").strip()
     if not dsn:
         return None
 
     try:
-        with psycopg.connect(dsn, connect_timeout=3) as conn:
-            conn.execute("SET LOCAL statement_timeout = '2s'")
-            row = conn.execute(
-                "SELECT body, checked_at FROM schedule_week_snapshots WHERE monday = %s",
-                (monday,),
-            ).fetchone()
+        try:
+            with psycopg.connect(dsn, connect_timeout=3) as conn:
+                conn.execute("SET LOCAL statement_timeout = '2s'")
+                row = select_week_snapshot(conn, monday)
+        except (psycopg.errors.UndefinedTable, psycopg.errors.UndefinedColumn):
+            ensure_week_snapshot_table(dsn)
+            with psycopg.connect(dsn, connect_timeout=3) as conn:
+                conn.execute("SET LOCAL statement_timeout = '2s'")
+                row = select_week_snapshot(conn, monday)
         if row:
-            body, checked_at = row
+            body, checked_at, previous_body = row
             age = max(0, time() - checked_at / 1000)
-            return body, checked_at, monotonic() - age
+            return body, checked_at, monotonic() - age, previous_body
     except psycopg.Error:
         return None
     return None
@@ -56,6 +66,7 @@ def ensure_week_snapshot_table(dsn):
         conn.execute("""CREATE TABLE IF NOT EXISTS schedule_week_snapshots (
             monday date PRIMARY KEY, body bytea NOT NULL, checked_at bigint NOT NULL
         )""")
+        conn.execute("ALTER TABLE schedule_week_snapshots ADD COLUMN IF NOT EXISTS previous_body bytea")
 
 
 def save_week_snapshot(monday, body, checked_at):
@@ -71,7 +82,11 @@ def save_week_snapshot(monday, body, checked_at):
                 """INSERT INTO schedule_week_snapshots (monday, body, checked_at)
                 VALUES (%s, %s, %s)
                 ON CONFLICT (monday) DO UPDATE
-                SET body = EXCLUDED.body, checked_at = EXCLUDED.checked_at
+                SET body = EXCLUDED.body, checked_at = EXCLUDED.checked_at,
+                    previous_body = CASE
+                        WHEN schedule_week_snapshots.body <> EXCLUDED.body THEN schedule_week_snapshots.body
+                        ELSE schedule_week_snapshots.previous_body
+                    END
                 WHERE schedule_week_snapshots.checked_at < EXCLUDED.checked_at""",
                 (monday, body, checked_at),
             )
@@ -93,8 +108,12 @@ def refresh_week(monday):
         if any(not monday <= d < monday + timedelta(days=7) for d in days):
             raise SourceError("Сайт вернул расписание другой недели.")
         body = json.dumps({d.isoformat(): lessons for d, lessons in days.items()}, ensure_ascii=False).encode()
-        record = body, int(time() * 1000), monotonic()
         with week_lock:
+            saved = week_cache.get(monday)
+            previous_body = None
+            if saved:
+                previous_body = saved[0] if saved[0] != body else saved[3]
+            record = body, int(time() * 1000), monotonic(), previous_body
             cache_week(monday, record)
         week_workers.submit(save_week_snapshot, monday, record[0], record[1])
         return record
@@ -123,16 +142,16 @@ def timetable(monday, wait_for_refresh=False):
         if saved:
             week_cache.move_to_end(monday)
             if monotonic() - saved[2] < WEEK_TTL:
-                return saved[0], saved[1], False
+                return saved[0], saved[1], False, saved[3]
         refresh = week_refreshes.get(monday)
         if refresh is None:
             refresh = week_workers.submit(refresh_week, monday)
             week_refreshes[monday] = refresh
         if saved and not wait_for_refresh:
-            return saved[0], saved[1], True
+            return saved[0], saved[1], True, saved[3]
 
-    body, checked_at, _ = refresh.result()
-    return body, checked_at, False
+    body, checked_at, _, previous_body = refresh.result()
+    return body, checked_at, False, previous_body
 
 
 # Keep the app shell available when a previously opened Mini App loses connectivity.
@@ -206,7 +225,9 @@ def app(env, start):
             status, body = "400 Bad Request", b"{}"
         else:
             try:
-                body, checked_at, stale = timetable(monday, params.get("fresh") == ["1"])
+                body, checked_at, stale, previous_body = timetable(monday, params.get("fresh") == ["1"])
+                if params.get("history") == ["1"]:
+                    body = b'{"schedule":' + body + b',"previous":' + (previous_body or b'null') + b'}'
                 headers.append(("X-Schedule-Checked-At", str(checked_at)))
                 if stale:
                     headers.append(("X-Schedule-Stale", "1"))
