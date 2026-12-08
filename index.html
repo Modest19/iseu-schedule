@@ -286,23 +286,26 @@ function countdown(ms){
  if(minutes<1440)return 'Через '+Math.floor(minutes/60)+' ч'+(minutes%60?' '+minutes%60+' мин':'');
  return 'Следующая · '+Math.floor(minutes/1440)+' дн.';
 }
+function isSchedule(data){
+ return data && !Array.isArray(data) && typeof data==='object' && Object.keys(data).length>0 &&
+   Object.values(data).every(rows=>Array.isArray(rows)&&rows.every(row=>typeof row==='string'));
+}
 function getWeek(monday,fresh=false){
  const id=key(monday), cached=weekCache.get(id);
  if(cached && (cached.at===null || Date.now()-cached.at<120000))return cached.promise;
  const controller=new AbortController();
  const timeout=setTimeout(()=>controller.abort(),75000);
  const entry={at:null,promise:null};
- const promise=fetch('/api/week?date='+id+(fresh?'&fresh=1':''),{signal:controller.signal}).then(async res=>{
-  const data=await res.json();
-  if(!res.ok)throw Error(data.error||'Ошибка загрузки');
-  if(!data || Array.isArray(data) || typeof data!=='object' || !Object.keys(data).length ||
-    !Object.values(data).every(rows=>Array.isArray(rows)&&rows.every(row=>typeof row==='string'))){
-   throw Error('Сервер вернул неверное расписание');
-  }
+ const promise=fetch('/api/week?date='+id+'&history=1'+(fresh?'&fresh=1':''),{signal:controller.signal}).then(async res=>{
+  const payload=await res.json();
+  if(!res.ok)throw Error(payload.error||'Ошибка загрузки');
+  const data=payload?.schedule??payload;
+  if(!isSchedule(data))throw Error('Сервер вернул неверное расписание');
+  const previousData=isSchedule(payload?.previous)?payload.previous:null;
   const checkedAt=Number(res.headers.get('X-Schedule-Checked-At'));
   const stale=res.headers.get('X-Schedule-Stale')==='1';
   entry.at=stale?0:Date.now();
-  return {data,at:checkedAt>0?checkedAt:Date.now(),offline:false,stale};
+  return {data,previousData,at:checkedAt>0?checkedAt:Date.now(),offline:false,stale};
  }).finally(()=>clearTimeout(timeout));
  entry.promise=promise;
  weekCache.set(id,entry);
@@ -323,9 +326,11 @@ async function weekData(monday){
 function remember(id,record){
  const weeks=readLocal('weeks') || {};
  const previous=weeks[id];
- if(previous?.at>=record.at)return previous;
- const changed=previous && JSON.stringify(previous.data)!==JSON.stringify(record.data);
- const changes=changed ? compareSchedules(previous.data,record.data) : [];
+ if(previous?.at>record.at)return previous;
+ const baseline=record.previousData??previous?.data;
+ const changed=baseline && JSON.stringify(baseline)!==JSON.stringify(record.data);
+ const changes=changed?compareSchedules(baseline,record.data):[];
+ if(previous?.at===record.at && !changes.length)return previous;
  const saved={at:record.at,data:record.data,changes:changes.length?changes:previous?.changes};
  delete weeks[id];
  weeks[id]=saved;
