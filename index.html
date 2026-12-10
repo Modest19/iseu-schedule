@@ -165,6 +165,8 @@ header > small,:root[data-theme] header > small{color:var(--ink);opacity:.75;let
 .theme-picker{margin-top:0;font-weight:500;color:var(--ink)}
 .theme-picker select{background:var(--card);color:var(--ink);border-color:var(--line);min-height:42px;max-width:132px}
 .filters{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:8px 0}
+.english-filter:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0;font-size:13px;font-weight:650}
+.english-filter select{flex:1;min-width:0;max-width:260px;min-height:42px;padding:5px 8px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit;text-overflow:ellipsis}
 .group-filter{justify-content:flex-start;font-size:13px;gap:6px}
 .group-filter button{min-height:40px;padding:6px 8px}
 nav,.days,.controls{margin:8px 0}
@@ -311,6 +313,7 @@ article[data-assessment="credit"]{border-inline-start:4px solid #b2843d}
 <nav aria-label="Режим просмотра"><button id="today">Сегодня</button><button id="tomorrow">Завтра</button><button id="week">Неделя</button></nav>
 <div class="filters"><div class="group-filter" role="group" aria-label="Подгруппа"><span>Подгруппа</span><div id="subgroup"><button data-group="all">Все</button> <button data-group="1">1-я</button> <button data-group="2">2-я</button></div></div>
 <div class="theme-settings"><label class="theme-picker">Тема <select id="theme"><option value="green">Зелёная</option><option value="blue">Синяя</option><option value="violet">Фиолетовая</option><option value="amber">Янтарная</option><option value="teal">Бирюзовая</option><option value="berry">Ягодная</option><option value="white">Белая</option><option value="black">Чёрная</option><option value="gray">Серая</option><optgroup id="theme-saved-options" label="Мои темы"></optgroup><option value="custom">Своя тема…</option></select></label><button id="theme-edit" type="button" hidden>Настроить</button></div></div>
+<label id="english-filter" class="english-filter" hidden>Английский <select id="english-teacher"><option value="">Все преподаватели</option></select></label>
 <div class="controls"><button aria-label="Предыдущая неделя" id="prev">←</button><strong id="range"></strong><button id="next" aria-label="Следующая неделя">→</button></div>
 <div id="days" class="days"></div>
 <section id="shared-announcements" aria-label="Объявления"></section>
@@ -611,10 +614,50 @@ const groupButtons=by('subgroup').querySelectorAll('button');
 function markGroup(){for(const b of groupButtons)b.setAttribute('aria-pressed',b.dataset.group===group)}
 for(const b of groupButtons)b.onclick=()=>{group=b.dataset.group;saveLocal('subgroup',group);markGroup();render()};
 markGroup();
+const englishSelect=by('english-teacher');
+const savedEnglishTeacher=readLocal('english-teacher');
+let englishTeacher=typeof savedEnglishTeacher==='string'?savedEnglishTeacher:'';
+const englishTeachers=new Set(englishTeacher?[englishTeacher]:[]);
+englishSelect.onchange=()=>{
+ englishTeacher=englishSelect.value;
+ saveLocal('english-teacher',englishTeacher);
+ render();
+};
+function isEnglishLesson(subject){
+ return /(?:^|[^а-яё])(?:иностранный|английский)\s+язык(?![а-яё])/iu.test(subject??'');
+}
+function teacherFromDetails(details){
+ for(const detail of details){
+  const teacher=detail.trim().match(/(?:^|[.\s])([А-ЯЁ][а-яё-]+\s+[А-ЯЁ][а-яё-]+(?:\s+[А-ЯЁ][а-яё-]+)?)$/)?.[1];
+  if(teacher)return teacher.replace(/\s+/g,' ');
+ }
+ return '';
+}
+function updateEnglishTeachers(data){
+ for(const row of Object.values(data??{}).flat()){
+  const [,subject,...details]=row.split(' · ');
+  if(!isEnglishLesson(subject))continue;
+  const teacher=teacherFromDetails(details);
+  if(teacher)englishTeachers.add(teacher);
+ }
+ if(englishSelect.options.length===englishTeachers.size+1)return;
+ englishSelect.replaceChildren();
+ tag(englishSelect,'option','Все преподаватели').value='';
+ for(const teacher of [...englishTeachers].sort((a,b)=>a.localeCompare(b,'ru'))){
+  tag(englishSelect,'option',teacher).value=teacher;
+ }
+ englishSelect.value=englishTeacher;
+ by('english-filter').hidden=englishTeachers.size===0;
+}
 function subgroupNumbers(row){
  return [...row.matchAll(/(?:^|[^0-9])([12])\s*п\s*\/\s*гр/gi)].map(m=>m[1]);
 }
 function matchesGroup(row){
+ const [,subject,...details]=row.split(' · ');
+ if(isEnglishLesson(subject)){
+  const teacher=teacherFromDetails(details);
+  return !englishTeacher || !teacher || teacher===englishTeacher;
+ }
  if(group==='all')return true;
  const groups=subgroupNumbers(row);
  return !groups.length || groups.includes(group);
@@ -1000,10 +1043,12 @@ async function render(){
  const id=key(monday), list=by('list'), note=by('note');
  const savedWeeks=readLocal('weeks') || {};
  const saved=savedWeeks[id];
+ updateEnglishTeachers(saved?.data);
  visibleMonday=null;
  todayView=null;
  showChanges(saved?.changes);
  function showWeek(data){
+  updateEnglishTeachers(data);
   list.replaceChildren();
   todayView=null;
   const showToday=!whole && key(chosen)===key(today);
