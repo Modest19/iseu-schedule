@@ -287,6 +287,17 @@ function readLocal(name){
 function saveLocal(name,value){
  try{localStorage.setItem('a61mf1:'+name,JSON.stringify(value))}catch{}
 }
+function rememberDisclosure(details,name,defaultOpen){
+ const storageKey='disclosure:'+name;
+ const saved=readLocal(storageKey);
+ let open=typeof saved==='boolean'?saved:defaultOpen;
+ details.open=open;
+ details.addEventListener('toggle',()=>{
+  if(details.open===open)return;
+  open=details.open;
+  saveLocal(storageKey,open);
+ });
+}
 const theme=by('theme');
 function applyTheme(color){
  const value=Array.from(theme.options).some(option=>option.value===color)?color:'green';
@@ -411,7 +422,7 @@ function showChanges(changes=[]){
  if(!relevant.length)return;
  const box=tag(container,'details','');
  box.id='schedule-changes';
- box.open=true;
+ rememberDisclosure(box,'schedule-changes',true);
  tag(box,'summary','Изменения за неделю · '+relevant.length);
  const list=tag(box,'ul','');
  const when=lesson=>fmt(new Date(lesson.day+'T00:00:00Z'),{weekday:'short',day:'numeric',month:'numeric'})+' '+lesson.time;
@@ -567,6 +578,7 @@ function setupToday(list,day,rows){
  const timeline=tag(list,'div','');
  const past=tag(list,'details','');
  past.className='past-lessons';
+ rememberDisclosure(past,'past-lessons',false);
  const summary=tag(past,'summary','');
  const history=tag(past,'div','');
  tag(list,'div','').id='after-day';
