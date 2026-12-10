@@ -342,7 +342,7 @@ article[data-assessment="credit"]{border-inline-start:4px solid #b2843d}
  <h2 id="schedule-settings-title">Настройки</h2>
  <div class="filters"><div class="group-filter" role="group" aria-label="Подгруппа"><span>Подгруппа</span><div id="subgroup"><button data-group="all">Все</button> <button data-group="1">1-я</button> <button data-group="2">2-я</button></div></div>
 <div class="theme-settings"><label class="theme-picker">Тема <select id="theme"><option value="green">Зелёная</option><option value="blue">Синяя</option><option value="violet">Фиолетовая</option><option value="amber">Янтарная</option><option value="teal">Бирюзовая</option><option value="berry">Ягодная</option><option value="white">Белая</option><option value="black">Чёрная</option><option value="gray">Серая</option><optgroup id="theme-saved-options" label="Мои темы"></optgroup><option value="custom">Своя тема…</option></select></label><button id="theme-edit" type="button" hidden>Настроить</button></div></div>
-<label id="english-filter" class="english-filter" hidden>Английский <select id="english-teacher"><option value="">Все преподаватели</option></select></label>
+<label id="english-filter" class="english-filter">Английский <select id="english-teacher"><option value="">Все преподаватели</option><option>Никитина Людмила Николаевна</option><option>Тюрдеева Анастасия Игоревна</option></select></label>
  <form method="dialog" class="settings-actions"><button type="submit">Готово</button></form>
 </dialog>
 <main><header>
@@ -653,9 +653,10 @@ function markGroup(){for(const b of groupButtons)b.setAttribute('aria-pressed',b
 for(const b of groupButtons)b.onclick=()=>{group=b.dataset.group;saveLocal('subgroup',group);markGroup();render()};
 markGroup();
 const englishSelect=by('english-teacher');
+const permanentEnglishTeachers=new Set(Array.from(englishSelect.options,option=>option.value).filter(Boolean));
 const savedEnglishTeacher=readLocal('english-teacher');
-let englishTeacher=typeof savedEnglishTeacher==='string'?savedEnglishTeacher:'';
-const englishTeachers=new Set(englishTeacher?[englishTeacher]:[]);
+let englishTeacher=permanentEnglishTeachers.has(savedEnglishTeacher)?savedEnglishTeacher:'';
+englishSelect.value=englishTeacher;
 englishSelect.onchange=()=>{
  englishTeacher=englishSelect.value;
  saveLocal('english-teacher',englishTeacher);
@@ -671,22 +672,6 @@ function teacherFromDetails(details){
  }
  return '';
 }
-function updateEnglishTeachers(data){
- for(const row of Object.values(data??{}).flat()){
-  const [,subject,...details]=row.split(' · ');
-  if(!isEnglishLesson(subject))continue;
-  const teacher=teacherFromDetails(details);
-  if(teacher)englishTeachers.add(teacher);
- }
- if(englishSelect.options.length===englishTeachers.size+1)return;
- englishSelect.replaceChildren();
- tag(englishSelect,'option','Все преподаватели').value='';
- for(const teacher of [...englishTeachers].sort((a,b)=>a.localeCompare(b,'ru'))){
-  tag(englishSelect,'option',teacher).value=teacher;
- }
- englishSelect.value=englishTeacher;
- by('english-filter').hidden=englishTeachers.size===0;
-}
 function subgroupNumbers(row){
  return [...row.matchAll(/(?:^|[^0-9])([12])\s*п\s*\/\s*гр/gi)].map(m=>m[1]);
 }
@@ -694,7 +679,7 @@ function matchesGroup(row){
  const [,subject,...details]=row.split(' · ');
  if(isEnglishLesson(subject)){
   const teacher=teacherFromDetails(details);
-  return !englishTeacher || !teacher || teacher===englishTeacher;
+  return !englishTeacher || teacher===englishTeacher || !permanentEnglishTeachers.has(teacher);
  }
  if(group==='all')return true;
  const groups=subgroupNumbers(row);
@@ -1081,12 +1066,10 @@ async function render(){
  const id=key(monday), list=by('list'), note=by('note');
  const savedWeeks=readLocal('weeks') || {};
  const saved=savedWeeks[id];
- updateEnglishTeachers(saved?.data);
  visibleMonday=null;
  todayView=null;
  showChanges(saved?.changes);
  function showWeek(data){
-  updateEnglishTeachers(data);
   list.replaceChildren();
   todayView=null;
   const showToday=!whole && key(chosen)===key(today);
