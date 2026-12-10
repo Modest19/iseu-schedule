@@ -187,28 +187,38 @@ article p{margin:4px 0 0}
 @media(max-width:390px){.theme-picker select{max-width:115px}.filters{column-gap:4px}.group-filter button{padding-inline:6px}}
 </style>
 <style>
-main > header, :root[data-theme="white"] main > header {
- background:var(--leaf);color:#fffdf0;isolation:isolate;
+main > header {
+ display:grid;grid-template-columns:minmax(0,1fr) 44px clamp(54px,18vw,68px);
+ grid-template-rows:1fr 1fr;column-gap:clamp(7px,2.4vw,14px);
+ min-height:80px;padding:0;background:var(--leaf);color:#fffdf0;
+ --header-date-divider:var(--accent-border,var(--line));
+ --header-date-number:color-mix(in srgb,currentColor 72%,var(--accent-pale,var(--leaf)));
 }
-:root[data-theme="white"] main > header{background:#fff;color:#242835}
-main > header > small, :root[data-theme] main > header > small{color:inherit;opacity:.82}
-main > header, :root[data-theme="white"] main > header{padding-right:112px}
-main > header h1{font-size:clamp(22px,7vw,26px)}
-.header-tools{position:absolute;top:50%;right:8px;transform:translateY(-50%);display:flex;align-items:center;gap:4px}
-.header-tools #calendar{position:static;transform:none;width:48px}
+:root[data-theme="white"] main > header{background:var(--card);color:var(--ink)}
+:root[data-theme="custom"] main > header{
+ --header-date-divider:var(--line);
+ --header-date-number:color-mix(in srgb,currentColor 72%,var(--line));
+}
+main > header > small, :root[data-theme] main > header > small{
+ grid-column:1;grid-row:1;align-self:end;margin-left:14px;color:inherit;opacity:.82;
+}
+main > header h1{
+ grid-column:1;grid-row:2;align-self:start;margin-left:14px;
+ font-size:clamp(22px,7vw,26px);overflow-wrap:anywhere;
+}
+main > header #calendar{
+ grid-column:3;grid-row:1 / -1;position:static;transform:none;width:auto;height:auto;
+ border-left:1px solid var(--header-date-divider);
+ background:color-mix(in srgb,currentColor 8%,transparent);
+}
+main > header #calendar small{color:inherit}
+main > header #calendar b{font-size:clamp(24px,7vw,28px);color:var(--header-date-number)}
 #settings-open{
- display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;
- background:transparent;border:1px solid currentColor;border-radius:12px;color:inherit;
- font:25px/1 system-ui,sans-serif;
+ grid-column:2;grid-row:1 / -1;align-self:center;display:grid;place-items:center;
+ width:44px;height:44px;padding:0;background:rgb(0 0 0 / 18%);
+ border:0;border-radius:12px;color:inherit;font:25px/1 system-ui,sans-serif;
 }
 #settings-open span{font-variant-emoji:text}
-.header-tools::before {
- content:'';position:absolute;right:0;bottom:calc(100% + 4px);width:64px;height:12px;
- pointer-events:none;
- background:radial-gradient(ellipse 64px 12px at top right,
-  transparent 52%,color-mix(in srgb,currentColor 22%,transparent) 53% 63%,
-  transparent 64% 79%,color-mix(in srgb,currentColor 16%,transparent) 80% 90%,transparent 91%);
-}
 :root[data-theme="custom"]{
  color-scheme:var(--custom-scheme);
  --paper:var(--custom-paper);
@@ -337,10 +347,8 @@ article[data-assessment="credit"]{border-inline-start:4px solid #b2843d}
 </dialog>
 <main><header>
  <small>МГЭИ · А61МФ1</small><h1>Расписание</h1>
- <div class="header-tools">
-  <time id="calendar"><span></span><b></b><small></small></time>
-  <button id="settings-open" type="button" aria-label="Настройки" aria-haspopup="dialog" aria-controls="schedule-settings"><span aria-hidden="true">⚙︎</span></button>
- </div>
+ <button id="settings-open" type="button" aria-label="Настройки" aria-haspopup="dialog" aria-controls="schedule-settings"><span aria-hidden="true">⚙︎</span></button>
+ <time id="calendar"><span></span><b></b><small></small></time>
 </header>
 <nav aria-label="Режим просмотра"><button id="today">Сегодня</button><button id="tomorrow">Завтра</button><button id="week">Неделя</button></nav>
 <div class="controls"><button aria-label="Предыдущая неделя" id="prev">←</button><strong id="range"></strong><button id="next" aria-label="Следующая неделя">→</button></div>
