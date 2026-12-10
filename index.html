@@ -167,6 +167,15 @@ header > small,:root[data-theme] header > small{color:var(--ink);opacity:.75;let
 .filters{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:8px 0}
 .english-filter:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0;font-size:13px;font-weight:650}
 .english-filter select{flex:1;min-width:0;max-width:260px;min-height:42px;padding:5px 8px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit;text-overflow:ellipsis}
+.schedule-toolbar{display:flex;justify-content:flex-end;margin:2px 0}
+#settings-open{min-height:40px;padding:5px 10px;font-size:13px;font-weight:650}
+#schedule-settings{width:min(calc(100% - 24px),420px);max-height:85dvh;margin:auto;padding:16px;overflow:auto;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:16px}
+#schedule-settings::backdrop{background:#0009}
+#schedule-settings h2{margin:0 0 12px;font-size:20px}
+#schedule-settings .filters{display:grid;gap:12px;margin:12px 0}
+#schedule-settings .group-filter{justify-content:space-between}
+#schedule-settings .theme-picker select{max-width:175px}
+.settings-actions{display:flex;justify-content:flex-end;margin:12px 0 0}
 .group-filter{justify-content:flex-start;font-size:13px;gap:6px}
 .group-filter button{min-height:40px;padding:6px 8px}
 nav,.days,.controls{margin:8px 0}
@@ -309,11 +318,16 @@ article[data-assessment="credit"]{border-inline-start:4px solid #b2843d}
   <button id="shared-close" type="button">Закрыть</button>
  </div>
 </dialog>
-<main><header><time id="calendar"><span></span><b></b><small></small></time><small>МГЭИ · А61МФ1</small><h1>Расписание</h1></header>
-<nav aria-label="Режим просмотра"><button id="today">Сегодня</button><button id="tomorrow">Завтра</button><button id="week">Неделя</button></nav>
-<div class="filters"><div class="group-filter" role="group" aria-label="Подгруппа"><span>Подгруппа</span><div id="subgroup"><button data-group="all">Все</button> <button data-group="1">1-я</button> <button data-group="2">2-я</button></div></div>
+<dialog id="schedule-settings" aria-labelledby="schedule-settings-title">
+ <h2 id="schedule-settings-title">Настройки</h2>
+ <div class="filters"><div class="group-filter" role="group" aria-label="Подгруппа"><span>Подгруппа</span><div id="subgroup"><button data-group="all">Все</button> <button data-group="1">1-я</button> <button data-group="2">2-я</button></div></div>
 <div class="theme-settings"><label class="theme-picker">Тема <select id="theme"><option value="green">Зелёная</option><option value="blue">Синяя</option><option value="violet">Фиолетовая</option><option value="amber">Янтарная</option><option value="teal">Бирюзовая</option><option value="berry">Ягодная</option><option value="white">Белая</option><option value="black">Чёрная</option><option value="gray">Серая</option><optgroup id="theme-saved-options" label="Мои темы"></optgroup><option value="custom">Своя тема…</option></select></label><button id="theme-edit" type="button" hidden>Настроить</button></div></div>
 <label id="english-filter" class="english-filter" hidden>Английский <select id="english-teacher"><option value="">Все преподаватели</option></select></label>
+ <form method="dialog" class="settings-actions"><button type="submit">Готово</button></form>
+</dialog>
+<main><header><time id="calendar"><span></span><b></b><small></small></time><small>МГЭИ · А61МФ1</small><h1>Расписание</h1></header>
+<nav aria-label="Режим просмотра"><button id="today">Сегодня</button><button id="tomorrow">Завтра</button><button id="week">Неделя</button></nav>
+<div class="schedule-toolbar"><button id="settings-open" type="button" aria-haspopup="dialog" aria-controls="schedule-settings">Настройки</button></div>
 <div class="controls"><button aria-label="Предыдущая неделя" id="prev">←</button><strong id="range"></strong><button id="next" aria-label="Следующая неделя">→</button></div>
 <div id="days" class="days"></div>
 <section id="shared-announcements" aria-label="Объявления"></section>
@@ -368,6 +382,7 @@ function rememberDisclosure(details,name,defaultOpen){
   saveLocal(storageKey,open);
  });
 }
+by('settings-open').onclick=()=>by('schedule-settings').showModal();
 const theme=by('theme');
 const themeEditor=by('theme-editor');
 const themeForm=by('theme-form');
