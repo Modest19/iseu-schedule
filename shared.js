@@ -1,6 +1,14 @@
 (() => {
  const kinds={homework:'Общее ДЗ',note:'Пометка админа',announcement:'Объявление'};
- const audiences={all:'Всем','1':'1-я подгруппа','2':'2-я подгруппа'};
+ const audiences={
+  all:'Всем','1':'1-я подгруппа','2':'2-я подгруппа',
+  'english-all':'Обе группы английского',
+  'english-nikitina':'Группа Никитиной',
+  'english-turdeeva':'Группа Тюрдеевой'
+ };
+ const englishAudiences=new Map(Array.from(by('english-teacher').options,
+  option=>[option.value,option.dataset.homeworkAudience]).filter(([,audience])=>audience));
+ const isEnglishAudience=audience=>audience.startsWith('english-');
  const dialog=by('shared-editor');
  const message=by('shared-message');
  const adminToggle=by('shared-admin-toggle');
@@ -20,19 +28,44 @@
 
  const isAdmin=()=>!by('admin-status').hidden;
  const isEditing=()=>isAdmin() && (adminToggle?.checked??true);
- const applies=post=>group==='all' || post.audience==='all' || post.audience===group;
+ function applies(post){
+  if(isEnglishAudience(post.audience)){
+   return post.audience==='english-all' || !englishTeacher || englishAudiences.get(englishTeacher)===post.audience;
+  }
+  return group==='all' || post.audience==='all' || post.audience===group;
+ }
  const subjectKey=subject=>subject.replace(/\[\s*[12]\s*п\s*\/\s*гр\s*\]/gi,'').trim().toLocaleLowerCase('ru');
  const labelDate=day=>fmt(new Date(day+'T00:00:00Z'),{day:'numeric',month:'long'});
 
  function lessonFor(card){
-  const {sharedDay,sharedSlot,sharedSubject,sharedGroups}=card.dataset;
-  return {day:sharedDay,slot:sharedSlot,subject:subjectKey(sharedSubject),groups:sharedGroups,title:sharedSubject};
+  const {sharedDay,sharedSlot,sharedSubject,sharedGroups,sharedEnglishTeacher}=card.dataset;
+  return {day:sharedDay,slot:sharedSlot,subject:subjectKey(sharedSubject),groups:sharedGroups,title:sharedSubject,
+   english:englishAudiences.size>0 && isEnglishLesson(sharedSubject),englishAudience:englishAudiences.get(sharedEnglishTeacher)};
+ }
+
+ function matchSlot(post,cards){
+  const exact=cards.filter(({lesson})=>lesson.slot===post.slot);
+  return exact.length?exact:cards.length===1?cards:[];
  }
 
  function matchingCards(post,cards){
-  const possible=cards.filter(({lesson})=>lesson.day===post.day && lesson.subject===post.subject && lesson.groups===post.groups);
-  const exact=possible.filter(({lesson})=>lesson.slot===post.slot);
-  return exact.length?exact:possible.length===1?possible:[];
+  const sameLesson=cards.filter(({lesson})=>lesson.day===post.day && lesson.subject===post.subject);
+  if(!isEnglishAudience(post.audience)){
+   return matchSlot(post,sameLesson.filter(({lesson})=>lesson.groups===post.groups));
+  }
+  const eligible=sameLesson.filter(({lesson})=>lesson.english);
+  const replacements=eligible.filter(({lesson})=>!lesson.englishAudience);
+  if(post.audience==='english-all'){
+   return [...englishAudiences.values()].flatMap(audience=>
+    matchSlot(post,eligible.filter(({lesson})=>lesson.englishAudience===audience)))
+    .concat(matchSlot(post,replacements));
+  }
+  const regular=eligible.filter(({lesson})=>lesson.englishAudience===post.audience);
+  const exactRegular=regular.filter(({lesson})=>lesson.slot===post.slot);
+  if(exactRegular.length)return exactRegular;
+  const exactReplacement=replacements.filter(({lesson})=>lesson.slot===post.slot);
+  if(exactReplacement.length)return exactReplacement;
+  return matchSlot(post,regular.length?regular:replacements);
  }
 
  function addButton(parent,label,handler,disabled=false){
@@ -238,6 +271,34 @@
   by('shared-remove').hidden=Boolean(post) || !draft?.existing;
  }
 
+ function setAudiences(current){
+  const {lesson,existing}=draft;
+  const select=by('shared-audience');
+  const kind=by('shared-kind').value;
+  const englishHomework=lesson?.english && kind==='homework';
+  let choices, fallback;
+  if(englishHomework){
+   choices=['english-all',...englishAudiences.values()];
+   if(lesson.englishAudience)choices=choices.filter(value=>value==='english-all'||value===lesson.englishAudience);
+   fallback=lesson.englishAudience||'';
+  }else{
+   choices=['all','1','2'].filter(value=>value==='all'||!lesson?.groups||lesson.groups.includes(value));
+   fallback=lesson?.groups.length===1?lesson.groups:'all';
+  }
+  // Old posts can keep their audience when edited.
+  if(existing?.audience && existing.kind===kind && !choices.includes(existing.audience)){
+   choices.push(existing.audience);
+  }
+  select.replaceChildren();
+  if(englishHomework && !fallback){
+   const placeholder=tag(select,'option','Выбери группу английского');
+   placeholder.value='';
+   placeholder.disabled=true;
+  }
+  for(const value of choices)tag(select,'option',audiences[value]).value=value;
+  select.value=choices.includes(current)?current:fallback;
+ }
+
  function openEditor(lesson,existing=null){
   if(!isEditing())return;
   draft={id:existing?.id || crypto.randomUUID(),lesson,existing};
@@ -251,9 +312,7 @@
   expires.min=todayKey;
   expires.max=key(shift(minskToday(),366));
   expires.value=existing?.expires || todayKey;
-  const select=by('shared-audience');
-  for(const option of select.options)option.disabled=Boolean(lesson?.groups && option.value!=='all' && !lesson.groups.includes(option.value));
-  select.value=existing?.audience || (lesson?.groups.length===1?lesson.groups:'all');
+  setAudiences(existing?.audience);
   by('shared-text').value=existing?.text || '';
   if(imageInput){
    imageInput.value='';
@@ -274,6 +333,7 @@
   const expiry=by('shared-expires');
   const error=by('shared-error');
   if(draft.imageLoading){error.textContent='Подожди, картинка готовится.';return}
+  if(!audience){error.textContent='Выбери, какой группе задать ДЗ.';by('shared-audience').focus();return}
   const photo=kind==='announcement'?draftImage():null;
   if(!description && !photo?.image && !photo?.hasImage){
    error.textContent=photo?'Введи текст или добавь картинку.':'Введи текст.';
@@ -345,6 +405,7 @@
  }
  by('shared-add-announcement').onclick=()=>openEditor(null);
  by('shared-undo').onclick=()=>save('undo');
+ by('shared-kind').onchange=()=>setAudiences(by('shared-audience').value);
  by('shared-review').onclick=review;
  by('shared-back').onclick=()=>showPreview(null);
  by('shared-publish').onclick=()=>save('save');
