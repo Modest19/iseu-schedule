@@ -151,8 +151,6 @@ header::after{pointer-events:none}:root[data-theme="white"] header::after{border
 #after-day p{margin:6px 0;font-size:15px}
 .today-hours,.schedule-gap{margin:6px 2px;color:var(--ink);font-size:13px;font-weight:650}
 .schedule-gap{padding-block:3px}
-.past-lessons{margin-top:14px}
-.past-lessons summary{cursor:pointer;padding:9px 0;font-size:14px;font-weight:650}
 </style>
 <style>
 main{padding:12px 14px 28px}
@@ -945,11 +943,6 @@ function setupToday(list,day,rows){
  const hours=tag(list,'p','');
  hours.className='today-hours';
  const timeline=tag(list,'div','');
- const past=tag(list,'details','');
- past.className='past-lessons';
- rememberDisclosure(past,'past-lessons',false);
- const summary=tag(past,'summary','');
- const history=tag(past,'div','');
  tag(list,'div','').id='after-day';
  const fragment=document.createDocumentFragment();
  const lessons=rows.map(row=>{
@@ -963,7 +956,7 @@ function setupToday(list,day,rows){
   dayEnd=Math.max(dayEnd??lesson.end,lesson.end);
  }
  const hasUntimed=lessons.some(lesson=>!Number.isFinite(lesson.end));
- todayView={hours,timeline,past,summary,history,lessons,dayEnd:hasUntimed?null:dayEnd,finishedCount:null};
+ todayView={hours,timeline,lessons,dayEnd:hasUntimed?null:dayEnd,finishedCount:null};
 }
 function minskTime(time){
  return new Date(time).toLocaleTimeString('ru-RU',{timeZone:'Europe/Minsk',hour:'2-digit',minute:'2-digit'});
@@ -978,23 +971,19 @@ function gapLabel(lesson){
 }
 function layoutToday(now){
  if(!todayView)return;
- const {hours,timeline,past,summary,history,lessons,dayEnd}=todayView;
- const finished=lessons.filter(lesson=>lesson.end<=now);
- if(finished.length===todayView.finishedCount)return;
- todayView.finishedCount=finished.length;
- hours.textContent=!lessons.length?'Сегодня пар нет':dayEnd===null?'':finished.length===lessons.length
+ const {hours,timeline,lessons,dayEnd}=todayView;
+ const finishedCount=lessons.filter(lesson=>lesson.end<=now).length;
+ if(finishedCount===todayView.finishedCount)return;
+ todayView.finishedCount=finishedCount;
+ hours.textContent=!lessons.length?'Сегодня пар нет':dayEnd===null?'':finishedCount===lessons.length
   ?'Пары закончились в '+minskTime(dayEnd):'Сегодня до '+minskTime(dayEnd);
  hours.hidden=!hours.textContent;
  timeline.replaceChildren();
- history.replaceChildren();
  for(const lesson of lessons){
-  if(lesson.end<=now){history.append(lesson.card);continue}
-  const gap=gapLabel(lesson);
+  const gap=lesson.end>now?gapLabel(lesson):'';
   if(gap)tag(timeline,'p',gap).className='schedule-gap';
   timeline.append(lesson.card);
  }
- past.hidden=!finished.length;
- summary.textContent='Уже прошли · '+finished.length;
  document.dispatchEvent(new Event('schedule:view'));
 }
 async function afterDay(now,version,sequence){
