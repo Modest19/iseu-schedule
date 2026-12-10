@@ -250,6 +250,11 @@ main > header::after, :root[data-theme="white"] main > header::after {
 #theme-preview p{margin:0;padding:9px;background:var(--custom-card);border:1px solid var(--custom-line);border-radius:8px;font-size:14px}
 #theme-preview strong{display:inline-block;margin-bottom:8px;padding:5px 8px;background:var(--custom-leaf);color:var(--custom-control-ink);border-radius:6px;font-size:13px}
 #theme-save{background:var(--leaf);color:#fff}
+article[data-assessment="credit"]{border-inline-start:4px solid #b2843d}
+.credit-badge{
+ display:inline-block;padding:3px 8px;border-radius:7px;
+ background:#f0d7a3;color:#412d12;font-size:13px;font-weight:750;
+}
 </style>
 <dialog id="theme-editor" aria-labelledby="theme-editor-title">
  <form id="theme-form">
@@ -832,7 +837,9 @@ function homeworkButton(card,day,row){
 }
 function lessonCard(parent,day,row){
   const [time,subject,...details]=row.split(' · ');
+  const credit=subject?.match(/^((?:дифф(?:еренцированный)?\.?\s+)?зач[её]т)(?=$|[\s:.,(])(?:\s*\(([^)]+)\))?\s*[:–—-]?\s*/iu);
   const card=tag(parent,'article','');
+  if(credit)card.dataset.assessment='credit';
   if(subject){
    card.dataset.sharedDay=day;
    card.dataset.sharedSlot=time;
@@ -842,6 +849,7 @@ function lessonCard(parent,day,row){
   const head=tag(card,'div','');
   head.className='lesson-head';
   tag(head,'time',time);
+  if(credit)tag(head,'span',/^дифф/iu.test(credit[1])?'Дифф. зачёт':'Зачёт').className='credit-badge';
   const locationIndex=details.findIndex(value=>/^ауд\./i.test(value.trim()));
   if(locationIndex>=0){
    const raw=details.splice(locationIndex,1)[0];
@@ -854,8 +862,9 @@ function lessonCard(parent,day,row){
    tag(head,'em','').hidden=true;
   }
   const title=tag(card,'div','');title.className='lesson-title';
-  tag(title,'strong',subject);
+  tag(title,'strong',credit?(subject.slice(credit[0].length)||subject):subject);
 
+  if(credit?.[2])details.unshift(credit[2]);
   if(details.length)tag(card,'p',details.join(' · '));
   tag(card,'div','').className='hw-preview';
   homeworkButton(title,day,row);
