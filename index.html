@@ -188,32 +188,6 @@ main > header::after, :root[data-theme="white"] main > header::after {
  border:0;box-shadow:none;z-index:-1;pointer-events:none;
  background:radial-gradient(circle at center,transparent 0 56px,color-mix(in srgb,currentColor 22%,transparent) 56px 62px,transparent 62px 72px,color-mix(in srgb,currentColor 16%,transparent) 72px 78px,transparent 78px);
 }
-:root[data-theme="metal"]{
- color-scheme:dark;
- --paper:#202226;
- --ink:#f0ede7;
- --card:#2a2d32;
- --line:#555860;
- --leaf:#3c4047;
- --next:#36342e;
- --accent-pale:#dabc7b;
- --accent-ink:#282319;
- --accent-border:#b79550;
-}
-:root[data-theme="metal"] main > header{border-color:var(--accent-border)}
-:root[data-theme="metal"] main > header::after{color:var(--accent-pale)}
-:root[data-theme="metal"] #calendar{color:var(--accent-pale)}
-:root[data-theme="metal"] button[aria-pressed=true]{
- background:var(--accent-pale);border-color:var(--accent-pale);color:var(--accent-ink);
-}
-:root[data-theme="metal"] :focus-visible{outline:2px solid var(--accent-pale);outline-offset:2px}
-:root[data-theme="metal"] article.current{border-color:var(--accent-border)}
-:root[data-theme="metal"] #shared-announcements .shared-entry[data-kind="announcement"]{
- background:var(--next);border-color:var(--accent-border);
-}
-:root[data-theme="metal"] #shared-announcements .shared-entry-head strong{
- background:var(--accent-pale);color:var(--accent-ink);
-}
 :root[data-theme="custom"]{
  color-scheme:var(--custom-scheme);
  --paper:var(--custom-paper);
@@ -327,7 +301,7 @@ main > header::after, :root[data-theme="white"] main > header::after {
 <main><header><time id="calendar"><span></span><b></b><small></small></time><small>МГЭИ · А61МФ1</small><h1>Расписание</h1></header>
 <nav aria-label="Режим просмотра"><button id="today">Сегодня</button><button id="tomorrow">Завтра</button><button id="week">Неделя</button></nav>
 <div class="filters"><div class="group-filter" role="group" aria-label="Подгруппа"><span>Подгруппа</span><div id="subgroup"><button data-group="all">Все</button> <button data-group="1">1-я</button> <button data-group="2">2-я</button></div></div>
-<div class="theme-settings"><label class="theme-picker">Тема <select id="theme"><option value="green">Зелёная</option><option value="blue">Синяя</option><option value="violet">Фиолетовая</option><option value="amber">Янтарная</option><option value="teal">Бирюзовая</option><option value="berry">Ягодная</option><option value="white">Белая</option><option value="black">Чёрная</option><option value="gray">Серая</option><option value="metal">Металл</option><option value="custom">Своя тема</option></select></label><button id="theme-edit" type="button" hidden>Настроить</button></div></div>
+<div class="theme-settings"><label class="theme-picker">Тема <select id="theme"><option value="green">Зелёная</option><option value="blue">Синяя</option><option value="violet">Фиолетовая</option><option value="amber">Янтарная</option><option value="teal">Бирюзовая</option><option value="berry">Ягодная</option><option value="white">Белая</option><option value="black">Чёрная</option><option value="gray">Серая</option><option value="custom">Своя тема</option></select></label><button id="theme-edit" type="button" hidden>Настроить</button></div></div>
 <div class="controls"><button aria-label="Предыдущая неделя" id="prev">←</button><strong id="range"></strong><button id="next" aria-label="Следующая неделя">→</button></div>
 <div id="days" class="days"></div>
 <section id="shared-announcements" aria-label="Объявления"></section>
