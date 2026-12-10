@@ -221,8 +221,10 @@ main > header::after, :root[data-theme="white"] main > header::after {
 #theme-editor h2{margin:0 0 12px;font-size:20px}
 .theme-presets{margin:12px 0;padding:0;border:0;min-width:0}
 .theme-presets legend{padding:0;margin-bottom:6px;font-size:14px;font-weight:650}
-#theme-presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
-#theme-presets button{display:flex;align-items:center;gap:6px;padding:5px 7px;min-height:40px;font-size:13px;text-align:start}
+.theme-preset-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.theme-preset-options button{display:flex;align-items:center;gap:6px;padding:5px 7px;min-height:40px;font-size:13px;text-align:start;overflow-wrap:anywhere}
+.theme-name{display:grid;gap:4px;margin:12px 0;font-size:14px;font-weight:650}
+#theme-name{width:100%;min-height:42px;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);font:16px system-ui}
 .theme-swatches{display:flex;flex:none;gap:2px}
 .theme-swatches span{width:9px;height:13px;border:1px solid var(--line);border-radius:3px}
 .theme-colors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
@@ -253,7 +255,8 @@ main > header::after, :root[data-theme="white"] main > header::after {
  <form id="theme-form">
   <h2 id="theme-editor-title">Своя тема</h2>
   <div id="theme-preview"><strong>Расписание</strong><p>08:30–09:50 · Следующая пара</p></div>
-  <fieldset class="theme-presets"><legend>Готовые палитры</legend><div id="theme-presets"></div></fieldset>
+  <fieldset class="theme-presets"><legend>Готовые палитры</legend><div id="theme-presets" class="theme-preset-options"></div></fieldset>
+  <fieldset id="theme-saved-group" class="theme-presets" hidden><legend>Мои темы</legend><div id="theme-saved-list" class="theme-preset-options"></div></fieldset>
   <div class="theme-colors">
    <button type="button" aria-controls="theme-color-picker" aria-expanded="false" data-color="paper">Фон<span class="theme-color-chip" aria-hidden="true"></span></button>
    <button type="button" aria-controls="theme-color-picker" aria-expanded="false" data-color="card">Карточки<span class="theme-color-chip" aria-hidden="true"></span></button>
@@ -270,6 +273,7 @@ main > header::after, :root[data-theme="white"] main > header::after {
    <details><summary>Точный цвет</summary><label>HEX <input id="theme-hex" type="text" maxlength="7" autocomplete="off" autocapitalize="off" spellcheck="false"></label></details>
    <button id="theme-color-done" type="button">Готово</button>
   </section>
+  <label class="theme-name">Название темы <input id="theme-name" type="text" maxlength="32" placeholder="Например, Металл" required></label>
   <div class="hw-actions"><button id="theme-save" type="submit">Сохранить</button><button id="theme-cancel" type="button">Отмена</button></div>
  </form>
 </dialog>
@@ -301,7 +305,7 @@ main > header::after, :root[data-theme="white"] main > header::after {
 <main><header><time id="calendar"><span></span><b></b><small></small></time><small>МГЭИ · А61МФ1</small><h1>Расписание</h1></header>
 <nav aria-label="Режим просмотра"><button id="today">Сегодня</button><button id="tomorrow">Завтра</button><button id="week">Неделя</button></nav>
 <div class="filters"><div class="group-filter" role="group" aria-label="Подгруппа"><span>Подгруппа</span><div id="subgroup"><button data-group="all">Все</button> <button data-group="1">1-я</button> <button data-group="2">2-я</button></div></div>
-<div class="theme-settings"><label class="theme-picker">Тема <select id="theme"><option value="green">Зелёная</option><option value="blue">Синяя</option><option value="violet">Фиолетовая</option><option value="amber">Янтарная</option><option value="teal">Бирюзовая</option><option value="berry">Ягодная</option><option value="white">Белая</option><option value="black">Чёрная</option><option value="gray">Серая</option><option value="custom">Своя тема</option></select></label><button id="theme-edit" type="button" hidden>Настроить</button></div></div>
+<div class="theme-settings"><label class="theme-picker">Тема <select id="theme"><option value="green">Зелёная</option><option value="blue">Синяя</option><option value="violet">Фиолетовая</option><option value="amber">Янтарная</option><option value="teal">Бирюзовая</option><option value="berry">Ягодная</option><option value="white">Белая</option><option value="black">Чёрная</option><option value="gray">Серая</option><optgroup id="theme-saved-options" label="Мои темы"></optgroup><option value="custom">Своя тема…</option></select></label><button id="theme-edit" type="button" hidden>Настроить</button></div></div>
 <div class="controls"><button aria-label="Предыдущая неделя" id="prev">←</button><strong id="range"></strong><button id="next" aria-label="Следующая неделя">→</button></div>
 <div id="days" class="days"></div>
 <section id="shared-announcements" aria-label="Объявления"></section>
@@ -361,6 +365,10 @@ const themeEditor=by('theme-editor');
 const themeForm=by('theme-form');
 const themePreview=by('theme-preview');
 const themeEdit=by('theme-edit');
+const themeName=by('theme-name');
+const savedThemeOptions=by('theme-saved-options');
+const savedThemeGroup=by('theme-saved-group');
+const savedThemeList=by('theme-saved-list');
 const themePresets={
  sage:{name:'Мятный',colors:{paper:'#e8ede7',card:'#f5f7f2',leaf:'#557264',ink:'#26372f',line:'#a3b2a7'}},
  graphite:{name:'Графит',colors:{paper:'#242629',card:'#303337',leaf:'#92887a',ink:'#eeeae2',line:'#666762'}},
@@ -400,18 +408,31 @@ function setThemeColors(target,colors){
  target.style.setProperty('--custom-control-ink',themeLuminance(colors.leaf)>.179?'#000000':'#ffffff');
  target.style.setProperty('--custom-scheme',themeLuminance(colors.paper)>.179?'light':'dark');
 }
-const storedTheme=readLocal('custom-theme');
-let customTheme=themeColors.every(name=>isHex(storedTheme?.[name]))?storedTheme:null;
+const validThemeColors=colors=>themeColors.every(name=>isHex(colors?.[name]));
+const storedThemes=readLocal('saved-themes');
+const savedThemes=Array.isArray(storedThemes)?storedThemes.filter(entry=>
+ typeof entry?.id==='string' && /^saved:[a-z0-9-]+$/.test(entry.id) &&
+ typeof entry.name==='string' && entry.name.trim() && validThemeColors(entry.colors)
+):[];
+const legacyTheme=readLocal('custom-theme');
+const legacyId='saved:legacy';
+if(!Array.isArray(storedThemes) && validThemeColors(legacyTheme)){
+ savedThemes.push({id:legacyId,name:'Моя тема',colors:legacyTheme});
+ saveLocal('saved-themes',savedThemes);
+}
 let activeTheme='green';
+let editingThemeId=null;
+const savedThemeFor=id=>savedThemes.find(entry=>entry.id===id);
 
-function applyTheme(color){
- const available=Array.from(theme.options).some(option=>option.value===color);
- activeTheme=available && (color!=='custom' || customTheme)?color:'green';
- if(activeTheme==='custom')setThemeColors(document.documentElement,customTheme);
+function applyTheme(value){
+ const personal=savedThemeFor(value);
+ const available=Array.from(theme.options).some(option=>option.value===value);
+ activeTheme=available && value!=='custom'?value:'green';
+ if(personal)setThemeColors(document.documentElement,personal.colors);
  theme.value=activeTheme;
  if(activeTheme==='green')delete document.documentElement.dataset.theme;
- else document.documentElement.dataset.theme=activeTheme;
- themeEdit.hidden=activeTheme!=='custom';
+ else document.documentElement.dataset.theme=personal?'custom':activeTheme;
+ themeEdit.hidden=!personal;
 }
 function previewTheme(colors){
  draftColors={...colors};
@@ -507,8 +528,8 @@ by('theme-color-done').onclick=()=>{
  toggleColorPicker(editingColor);
  button?.focus();
 };
-for(const {name,colors} of Object.values(themePresets)){
- const button=tag(by('theme-presets'),'button',name);
+function addThemePalette(container,name,colors,onSelect){
+ const button=tag(container,'button',name);
  button.type='button';
  const swatches=tag(button,'span','');
  swatches.className='theme-swatches';
@@ -519,16 +540,36 @@ for(const {name,colors} of Object.values(themePresets)){
  button.onclick=()=>{
   toggleColorPicker(editingColor);
   previewTheme(colors);
+  onSelect?.();
  };
 }
-function openThemeEditor(){
+function editThemeName(entry){
+ editingThemeId=entry?.id??null;
+ themeName.value=entry?.name??'';
+ themeName.setCustomValidity('');
+}
+function drawSavedThemes(){
+ savedThemeOptions.replaceChildren();
+ savedThemeList.replaceChildren();
+ savedThemeGroup.hidden=!savedThemes.length;
+ for(const entry of savedThemes){
+  tag(savedThemeOptions,'option',entry.name).value=entry.id;
+  addThemePalette(savedThemeList,entry.name,entry.colors,()=>editThemeName(entry));
+ }
+}
+for(const {name,colors} of Object.values(themePresets))addThemePalette(by('theme-presets'),name,colors);
+function openThemeEditor(entry){
  toggleColorPicker(editingColor);
- previewTheme(customTheme??themeDefaults);
+ editThemeName(entry);
+ previewTheme(entry?.colors??savedThemeFor(activeTheme)?.colors??themeDefaults);
  themeEditor.showModal();
 }
-applyTheme(readLocal('theme'));
+drawSavedThemes();
+const storedSelection=readLocal('theme');
+applyTheme(storedSelection==='custom'?legacyId:storedSelection);
+if(storedSelection==='custom')saveLocal('theme',activeTheme);
 theme.onchange=()=>{
- if(theme.value==='custom' && !customTheme){
+ if(theme.value==='custom'){
   theme.value=activeTheme;
   openThemeEditor();
   return;
@@ -536,12 +577,25 @@ theme.onchange=()=>{
  applyTheme(theme.value);
  saveLocal('theme',activeTheme);
 };
-themeEdit.onclick=openThemeEditor;
+themeEdit.onclick=()=>openThemeEditor(savedThemeFor(activeTheme));
+themeName.oninput=()=>themeName.setCustomValidity('');
 themeForm.onsubmit=event=>{
  event.preventDefault();
- customTheme={...draftColors};
- saveLocal('custom-theme',customTheme);
- applyTheme('custom');
+ const name=themeName.value.trim();
+ const duplicate=savedThemes.some(entry=>entry.id!==editingThemeId && entry.name.trim().toLocaleLowerCase('ru')===name.toLocaleLowerCase('ru'));
+ if(!name || duplicate){
+  themeName.setCustomValidity(name?'Тема с таким названием уже есть.':'Введи название темы.');
+  themeName.reportValidity();
+  return;
+ }
+ const entry=savedThemeFor(editingThemeId);
+ const colors={...draftColors};
+ const id=entry?.id??'saved:'+crypto.randomUUID();
+ if(entry)Object.assign(entry,{name,colors});
+ else savedThemes.push({id,name,colors});
+ saveLocal('saved-themes',savedThemes);
+ drawSavedThemes();
+ applyTheme(id);
  saveLocal('theme',activeTheme);
  themeEditor.close();
 };
