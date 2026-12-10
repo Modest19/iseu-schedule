@@ -653,9 +653,12 @@ function markGroup(){for(const b of groupButtons)b.setAttribute('aria-pressed',b
 for(const b of groupButtons)b.onclick=()=>{group=b.dataset.group;saveLocal('subgroup',group);markGroup();render()};
 markGroup();
 const englishSelect=by('english-teacher');
-const permanentEnglishTeachers=new Set(Array.from(englishSelect.options,option=>option.value).filter(Boolean));
+const englishTeacherAudiences=new Map(Array.from(englishSelect.options,option=>[option.value,option.dataset.homeworkAudience]).filter(([teacher])=>teacher));
+function englishLessonAudience(teacher){
+ return englishTeacherAudiences.get(teacher) || (teacher?'english-nikitina':'english-all');
+}
 const savedEnglishTeacher=readLocal('english-teacher');
-let englishTeacher=permanentEnglishTeachers.has(savedEnglishTeacher)?savedEnglishTeacher:'';
+let englishTeacher=englishTeacherAudiences.has(savedEnglishTeacher)?savedEnglishTeacher:'';
 englishSelect.value=englishTeacher;
 englishSelect.onchange=()=>{
  englishTeacher=englishSelect.value;
@@ -679,7 +682,7 @@ function matchesGroup(row){
  const [,subject,...details]=row.split(' · ');
  if(isEnglishLesson(subject)){
   const teacher=teacherFromDetails(details);
-  return !englishTeacher || teacher===englishTeacher || !permanentEnglishTeachers.has(teacher);
+  return !englishTeacher || !teacher || englishLessonAudience(teacher)===englishLessonAudience(englishTeacher);
  }
  if(group==='all')return true;
  const groups=subgroupNumbers(row);
