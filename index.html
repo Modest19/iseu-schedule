@@ -214,7 +214,59 @@ main > header::after, :root[data-theme="white"] main > header::after {
 :root[data-theme="metal"] #shared-announcements .shared-entry-head strong{
  background:var(--accent-pale);color:var(--accent-ink);
 }
+:root[data-theme="custom"]{
+ color-scheme:var(--custom-scheme);
+ --paper:var(--custom-paper);
+ --card:var(--custom-card);
+ --ink:var(--custom-ink);
+ --line:var(--custom-line);
+ --leaf:var(--custom-leaf);
+ --next:var(--card);
+ --accent-pale:var(--leaf);
+ --accent-ink:var(--custom-control-ink);
+ --accent-border:var(--line);
+}
+@supports (color:color-mix(in srgb,black,white)){
+ :root[data-theme="custom"]{--next:color-mix(in srgb,var(--card) 86%,var(--leaf))}
+}
+:root[data-theme="custom"] :is(main > header,button[aria-pressed=true],article.current,.shared-primary,#hw-save,#theme-save){
+ color:var(--accent-ink);
+}
+:root[data-theme="custom"] article.current time{color:inherit}
+:root[data-theme="custom"] article.current .location{border:1px solid currentColor}
+:root[data-theme="custom"] #shared-announcements .shared-entry[data-kind="announcement"]{
+ background:var(--next);border-color:var(--leaf);
+}
+:root[data-theme="custom"] #shared-announcements .shared-entry-head strong{
+ background:var(--leaf);color:var(--accent-ink);
+}
+.theme-settings{display:flex;flex-wrap:wrap;align-items:center;gap:6px;max-width:100%}
+#theme-edit{min-height:42px;padding:5px 8px;font-size:13px}
+#theme-editor{width:min(calc(100% - 24px),420px);max-height:85dvh;margin:auto;padding:16px;overflow:auto;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:16px}
+#theme-editor::backdrop{background:#0009}
+#theme-editor h2{margin:0 0 12px;font-size:20px}
+.theme-colors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.theme-colors label{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 6px;border:1px solid var(--line);border-radius:8px;font-size:14px}
+.theme-colors input{flex:none;width:38px;height:40px;padding:2px;border:0;background:transparent;cursor:pointer}
+#theme-preview{padding:10px;background:var(--custom-paper);color:var(--custom-ink);border:1px solid var(--custom-line);border-radius:12px}
+#theme-preview p{margin:0;padding:9px;background:var(--custom-card);border:1px solid var(--custom-line);border-radius:8px;font-size:14px}
+#theme-preview strong{display:inline-block;margin-bottom:8px;padding:5px 8px;background:var(--custom-leaf);color:var(--custom-control-ink);border-radius:6px;font-size:13px}
+#theme-save{background:var(--leaf);color:#fff}
 </style>
+<dialog id="theme-editor" aria-labelledby="theme-editor-title">
+ <form id="theme-form">
+  <h2 id="theme-editor-title">Своя тема</h2>
+  <div id="theme-preview"><strong>Расписание</strong><p>08:30–09:50 · Следующая пара</p></div>
+  <div class="theme-colors">
+   <label>Фон <input type="color" name="paper"></label>
+   <label>Карточки <input type="color" name="card"></label>
+   <label>Акцент <input type="color" name="leaf"></label>
+   <label>Текст <input type="color" name="ink"></label>
+   <label>Рамки <input type="color" name="line"></label>
+  </div>
+  <div class="hw-actions"><button id="theme-save" type="submit">Сохранить</button><button id="theme-cancel" type="button">Отмена</button></div>
+ </form>
+</dialog>
 <dialog id="homework" aria-labelledby="hw-title"><h2 id="hw-title">Моё ДЗ</h2><p id="hw-lesson"></p><label>Задание<textarea id="hw-text" placeholder="Что подготовить к паре?"></textarea></label><label><input type="checkbox" id="hw-done"> Выполнено</label><div class="hw-actions"><button id="hw-save">Сохранить</button><button id="hw-close">Отмена</button><button id="hw-delete">Удалить</button></div><p id="hw-error" role="status"></p></dialog>
 <dialog id="shared-editor" aria-labelledby="shared-title">
  <h2 id="shared-title">Общие записи</h2>
@@ -243,7 +295,7 @@ main > header::after, :root[data-theme="white"] main > header::after {
 <main><header><time id="calendar"><span></span><b></b><small></small></time><small>МГЭИ · А61МФ1</small><h1>Расписание</h1></header>
 <nav aria-label="Режим просмотра"><button id="today">Сегодня</button><button id="tomorrow">Завтра</button><button id="week">Неделя</button></nav>
 <div class="filters"><div class="group-filter" role="group" aria-label="Подгруппа"><span>Подгруппа</span><div id="subgroup"><button data-group="all">Все</button> <button data-group="1">1-я</button> <button data-group="2">2-я</button></div></div>
-<label class="theme-picker">Тема <select id="theme"><option value="green">Зелёная</option><option value="blue">Синяя</option><option value="violet">Фиолетовая</option><option value="amber">Янтарная</option><option value="teal">Бирюзовая</option><option value="berry">Ягодная</option><option value="white">Белая</option><option value="black">Чёрная</option><option value="gray">Серая</option><option value="metal">Металл</option></select></label></div>
+<div class="theme-settings"><label class="theme-picker">Тема <select id="theme"><option value="green">Зелёная</option><option value="blue">Синяя</option><option value="violet">Фиолетовая</option><option value="amber">Янтарная</option><option value="teal">Бирюзовая</option><option value="berry">Ягодная</option><option value="white">Белая</option><option value="black">Чёрная</option><option value="gray">Серая</option><option value="metal">Металл</option><option value="custom">Своя тема</option></select></label><button id="theme-edit" type="button" hidden>Настроить</button></div></div>
 <div class="controls"><button aria-label="Предыдущая неделя" id="prev">←</button><strong id="range"></strong><button id="next" aria-label="Следующая неделя">→</button></div>
 <div id="days" class="days"></div>
 <section id="shared-announcements" aria-label="Объявления"></section>
@@ -299,17 +351,70 @@ function rememberDisclosure(details,name,defaultOpen){
  });
 }
 const theme=by('theme');
+const themeEditor=by('theme-editor');
+const themeForm=by('theme-form');
+const themePreview=by('theme-preview');
+const themeEdit=by('theme-edit');
+const themeDefaults={paper:'#f2f5ef',card:'#ffffff',leaf:'#0d4935',ink:'#16362c',line:'#d4dfd5'};
+const themeColors=Object.keys(themeDefaults);
+const isHex=value=>typeof value==='string' && /^#[0-9a-f]{6}$/i.test(value);
+
+function themeLuminance(color){
+ const channels=[1,3,5].map(offset=>parseInt(color.slice(offset,offset+2),16)/255);
+ const [red,green,blue]=channels.map(value=>value<=.04045?value/12.92:((value+.055)/1.055)**2.4);
+ return .2126*red+.7152*green+.0722*blue;
+}
+function setThemeColors(target,colors){
+ for(const name of themeColors)target.style.setProperty('--custom-'+name,colors[name]);
+ target.style.setProperty('--custom-control-ink',themeLuminance(colors.leaf)>.179?'#000000':'#ffffff');
+ target.style.setProperty('--custom-scheme',themeLuminance(colors.paper)>.179?'light':'dark');
+}
+const storedTheme=readLocal('custom-theme');
+let customTheme=themeColors.every(name=>isHex(storedTheme?.[name]))?storedTheme:null;
+let activeTheme='green';
+
 function applyTheme(color){
- const value=Array.from(theme.options).some(option=>option.value===color)?color:'green';
- theme.value=value;
- if(value==='green')delete document.documentElement.dataset.theme;
- else document.documentElement.dataset.theme=value;
+ const available=Array.from(theme.options).some(option=>option.value===color);
+ activeTheme=available && (color!=='custom' || customTheme)?color:'green';
+ if(activeTheme==='custom')setThemeColors(document.documentElement,customTheme);
+ theme.value=activeTheme;
+ if(activeTheme==='green')delete document.documentElement.dataset.theme;
+ else document.documentElement.dataset.theme=activeTheme;
+ themeEdit.hidden=activeTheme!=='custom';
+}
+function formTheme(){
+ return Object.fromEntries(themeColors.map(name=>[name,themeForm.elements.namedItem(name).value]));
+}
+function openThemeEditor(){
+ const style=getComputedStyle(document.documentElement);
+ for(const name of themeColors){
+  const current=style.getPropertyValue('--'+name).trim();
+  themeForm.elements.namedItem(name).value=customTheme?.[name]??(isHex(current)?current:themeDefaults[name]);
+ }
+ setThemeColors(themePreview,formTheme());
+ themeEditor.showModal();
 }
 applyTheme(readLocal('theme'));
 theme.onchange=()=>{
+ if(theme.value==='custom' && !customTheme){
+  theme.value=activeTheme;
+  openThemeEditor();
+  return;
+ }
  applyTheme(theme.value);
- saveLocal('theme',theme.value);
+ saveLocal('theme',activeTheme);
 };
+themeEdit.onclick=openThemeEditor;
+themeForm.oninput=()=>setThemeColors(themePreview,formTheme());
+themeForm.onsubmit=event=>{
+ event.preventDefault();
+ customTheme=formTheme();
+ saveLocal('custom-theme',customTheme);
+ applyTheme('custom');
+ saveLocal('theme',activeTheme);
+ themeEditor.close();
+};
+by('theme-cancel').onclick=()=>themeEditor.close();
 let group=readLocal('subgroup') || 'all';
 if(!['1','2','all'].includes(group))group='all';
 const groupButtons=by('subgroup').querySelectorAll('button');
