@@ -255,8 +255,17 @@ main > header::after, :root[data-theme="white"] main > header::after {
 .theme-colors button{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 8px;min-height:44px;font-size:14px}
 .theme-color-chip{flex:none;width:27px;height:27px;border:1px solid var(--line);border-radius:6px}
 #theme-color-picker{padding:10px;border:1px solid var(--line);border-radius:10px}
-#theme-color-picker h3{margin:0 0 8px;font-size:15px}
-#theme-color-swatches{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#theme-color-picker h3{margin:0;font-size:15px}
+.theme-picker-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+#theme-color-swatches{display:grid;grid-template-columns:repeat(auto-fit,minmax(40px,1fr));gap:6px}
+#theme-color-picker .theme-slider{display:grid;gap:2px;margin:6px 0}
+.theme-slider input{appearance:none;display:block;width:100%;height:34px;margin:0;background:transparent;cursor:pointer}
+.theme-slider input::-webkit-slider-runnable-track{height:12px;border:1px solid var(--line);border-radius:8px;background:var(--track)}
+.theme-slider input::-webkit-slider-thumb{appearance:none;width:24px;height:24px;margin-top:-7px;border:2px solid #fff;border-radius:50%;background:#27272c;box-shadow:0 0 0 1px #27272c}
+.theme-slider input::-moz-range-track{height:12px;border:1px solid var(--line);border-radius:8px;background:var(--track)}
+.theme-slider input::-moz-range-thumb{width:20px;height:20px;border:2px solid #fff;border-radius:50%;background:#27272c;box-shadow:0 0 0 1px #27272c}
+#theme-hue{--track:linear-gradient(to right,#b65c5c,#b6b65c,#5cb65c,#5cb6b6,#5c5cb6,#b65cb6,#b65c5c)}
+#theme-color-done{margin-top:8px;min-height:40px}
 #theme-color-swatches button{min-width:0;min-height:44px;padding:0;background:var(--swatch);border:1px solid var(--line);border-radius:7px}
 #theme-color-swatches button[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:1px}
 #theme-color-picker label{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13px}
@@ -279,9 +288,13 @@ main > header::after, :root[data-theme="white"] main > header::after {
    <button type="button" aria-controls="theme-color-picker" aria-expanded="false" data-color="line">Рамки<span class="theme-color-chip" aria-hidden="true"></span></button>
   </div>
   <section id="theme-color-picker" aria-labelledby="theme-color-title" hidden>
-   <h3 id="theme-color-title"></h3>
+   <div class="theme-picker-heading"><h3 id="theme-color-title"></h3><span id="theme-current-color" class="theme-color-chip" aria-hidden="true"></span></div>
+   <label class="theme-slider">Оттенок <input id="theme-hue" type="range" min="0" max="360" step="1"></label>
+   <label class="theme-slider">Насыщенность <input id="theme-saturation" type="range" min="0" max="100" step="1"></label>
+   <label class="theme-slider">Светлота <input id="theme-lightness" type="range" min="0" max="100" step="1"></label>
    <div id="theme-color-swatches"></div>
-   <label>HEX <input id="theme-hex" type="text" maxlength="7" pattern="#?[0-9A-Fa-f]{6}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+   <details><summary>Точный цвет</summary><label>HEX <input id="theme-hex" type="text" maxlength="7" autocomplete="off" autocapitalize="off" spellcheck="false"></label></details>
+   <button id="theme-color-done" type="button">Готово</button>
   </section>
   <div class="hw-actions"><button id="theme-save" type="submit">Сохранить</button><button id="theme-cancel" type="button">Отмена</button></div>
  </form>
@@ -385,6 +398,10 @@ const themeColors=Object.keys(themeDefaults);
 const colorPicker=by('theme-color-picker');
 const colorSwatches=by('theme-color-swatches');
 const colorHex=by('theme-hex');
+const currentColorChip=by('theme-current-color');
+const [hueInput,saturationInput,lightnessInput]=['theme-hue','theme-saturation','theme-lightness'].map(by);
+const commonColors=['#f7f5ef','#d5d4cb','#8a8985','#4c4e55','#282a30','#bda484',
+ '#bd8d83','#a87893','#ad9aba','#91a3bd','#809eae','#8bab9b','#9caa78','#b9ac72','#c18e68','#aa7774'];
 const colorButtons=[...themeForm.querySelectorAll('[data-color]')];
 const extraColors={
  paper:['#f1ede5','#eae5ed','#1d2525','#25272f'],
@@ -397,9 +414,11 @@ let draftColors;
 let editingColor=null;
 const isHex=value=>typeof value==='string' && /^#[0-9a-f]{6}$/i.test(value);
 
+function rgbChannels(color){
+ return [1,3,5].map(offset=>parseInt(color.slice(offset,offset+2),16)/255);
+}
 function themeLuminance(color){
- const channels=[1,3,5].map(offset=>parseInt(color.slice(offset,offset+2),16)/255);
- const [red,green,blue]=channels.map(value=>value<=.04045?value/12.92:((value+.055)/1.055)**2.4);
+ const [red,green,blue]=rgbChannels(color).map(value=>value<=.04045?value/12.92:((value+.055)/1.055)**2.4);
  return .2126*red+.7152*green+.0722*blue;
 }
 function setThemeColors(target,colors){
@@ -425,8 +444,39 @@ function previewTheme(colors){
  for(const button of colorButtons)button.lastElementChild.style.background=draftColors[button.dataset.color];
  setThemeColors(themePreview,draftColors);
 }
+function slidersFromColor(value){
+ const [r,g,b]=rgbChannels(value);
+ const max=Math.max(r,g,b),min=Math.min(r,g,b),delta=max-min;
+ const light=(max+min)/2;
+ lightnessInput.value=Math.round(light*100);
+ saturationInput.value=delta?Math.round(100*delta/(1-Math.abs(2*light-1))):0;
+ let hue=0;
+ if(delta){
+  if(max===r)hue=(g-b)/delta;
+  else if(max===g)hue=(b-r)/delta+2;
+  else hue=(r-g)/delta+4;
+ }
+ hueInput.value=Math.round((hue*60+360)%360);
+ updateSliderTracks();
+}
+function updateSliderTracks(){
+ const h=hueInput.value,s=saturationInput.value,l=lightnessInput.value;
+ saturationInput.style.setProperty('--track',`linear-gradient(to right,hsl(${h} 0% ${l}%),hsl(${h} 100% ${l}%))`);
+ lightnessInput.style.setProperty('--track',`linear-gradient(to right,#000,hsl(${h} ${s}% 50%),#fff)`);
+}
+function colorFromSliders(){
+ const h=Number(hueInput.value),s=Number(saturationInput.value)/100,l=Number(lightnessInput.value)/100;
+ const a=s*Math.min(l,1-l);
+ const channel=n=>{
+  const k=(n+h/30)%12;
+  const value=l-a*Math.max(-1,Math.min(k-3,9-k,1));
+  return Math.round(255*value).toString(16).padStart(2,'0');
+ };
+ return '#'+channel(0)+channel(8)+channel(4);
+}
 function selectColor(value){
  if(!editingColor || !isHex(value))return;
+ currentColorChip.style.background=value;
  previewTheme({...draftColors,[editingColor]:value});
  for(const swatch of colorSwatches.children){
   swatch.setAttribute('aria-pressed',String(swatch.dataset.value===value));
@@ -442,9 +492,12 @@ function toggleColorPicker(name){
  if(!editingColor)return;
  const active=colorButtons.find(button=>button.dataset.color===editingColor);
  by('theme-color-title').textContent=active.textContent;
- colorHex.value=draftColors[editingColor];
+ const current=draftColors[editingColor];
+ colorHex.value=current;
+ currentColorChip.style.background=current;
+ slidersFromColor(current);
  colorSwatches.replaceChildren();
- const colors=[...Object.values(themePresets).map(preset=>preset.colors[editingColor]),...extraColors[editingColor]];
+ const colors=[...Object.values(themePresets).map(preset=>preset.colors[editingColor]),...extraColors[editingColor],...commonColors];
  for(const color of new Set(colors)){
   const swatch=tag(colorSwatches,'button','');
   swatch.type='button';
@@ -454,6 +507,7 @@ function toggleColorPicker(name){
   swatch.setAttribute('aria-pressed',String(color===draftColors[editingColor]));
   swatch.onclick=()=>{
    colorHex.value=color;
+   slidersFromColor(color);
    selectColor(color);
   };
  }
@@ -462,7 +516,22 @@ function toggleColorPicker(name){
 for(const button of colorButtons)button.onclick=()=>toggleColorPicker(button.dataset.color);
 colorHex.oninput=()=>{
  const color='#'+colorHex.value.replace(/^#/,'').toLowerCase();
+ if(!editingColor || !isHex(color))return;
+ slidersFromColor(color);
  selectColor(color);
+};
+for(const slider of [hueInput,saturationInput,lightnessInput]){
+ slider.oninput=()=>{
+  const color=colorFromSliders();
+  colorHex.value=color;
+  updateSliderTracks();
+  selectColor(color);
+ };
+}
+by('theme-color-done').onclick=()=>{
+ const button=colorButtons.find(button=>button.dataset.color===editingColor);
+ toggleColorPicker(editingColor);
+ button?.focus();
 };
 for(const {name,colors} of Object.values(themePresets)){
  const button=tag(by('theme-presets'),'button',name);
