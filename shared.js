@@ -9,6 +9,8 @@
  const englishAudiences=new Map(Array.from(by('english-teacher').options,
   option=>[option.value,option.dataset.homeworkAudience]).filter(([,audience])=>audience));
  const isEnglishAudience=audience=>audience.startsWith('english-');
+ const lessonAudience=typeof englishLessonAudience==='function'?englishLessonAudience:
+  teacher=>englishAudiences.get(teacher) || (teacher?'english-nikitina':'english-all');
  const dialog=by('shared-editor');
  const message=by('shared-message');
  const adminToggle=by('shared-admin-toggle');
@@ -40,7 +42,8 @@
  function lessonFor(card){
   const {sharedDay,sharedSlot,sharedSubject,sharedGroups,sharedEnglishTeacher}=card.dataset;
   return {day:sharedDay,slot:sharedSlot,subject:subjectKey(sharedSubject),groups:sharedGroups,title:sharedSubject,
-   english:englishAudiences.size>0 && isEnglishLesson(sharedSubject),englishAudience:englishAudiences.get(sharedEnglishTeacher)};
+   english:englishAudiences.size>0 && isEnglishLesson(sharedSubject),
+   teacher:sharedEnglishTeacher??'',englishAudience:lessonAudience(sharedEnglishTeacher)};
  }
 
  function matchSlot(post,cards){
@@ -54,18 +57,19 @@
    return matchSlot(post,sameLesson.filter(({lesson})=>lesson.groups===post.groups));
   }
   const eligible=sameLesson.filter(({lesson})=>lesson.english);
-  const replacements=eligible.filter(({lesson})=>!lesson.englishAudience);
-  if(post.audience==='english-all'){
-   return [...englishAudiences.values()].flatMap(audience=>
-    matchSlot(post,eligible.filter(({lesson})=>lesson.englishAudience===audience)))
-    .concat(matchSlot(post,replacements));
+  if('teacher' in post){
+   const sameTeacher=eligible.filter(({lesson})=>lesson.teacher===post.teacher);
+   const exact=sameTeacher.filter(({lesson})=>lesson.slot===post.slot);
+   if(exact.length)return exact.length===1?exact:[];
+   const sameGroup=eligible.filter(({lesson})=>lesson.englishAudience===post.audience && lesson.slot===post.slot);
+   if(sameGroup.length===1)return sameGroup;
+   return sameTeacher.length===1?sameTeacher:[];
   }
-  const regular=eligible.filter(({lesson})=>lesson.englishAudience===post.audience);
-  const exactRegular=regular.filter(({lesson})=>lesson.slot===post.slot);
-  if(exactRegular.length)return exactRegular;
-  const exactReplacement=replacements.filter(({lesson})=>lesson.slot===post.slot);
-  if(exactReplacement.length)return exactReplacement;
-  return matchSlot(post,regular.length?regular:replacements);
+  if(post.audience==='english-all'){
+   return [...englishAudiences.values(),'english-all'].flatMap(audience=>
+    matchSlot(post,eligible.filter(({lesson})=>lesson.englishAudience===audience)));
+  }
+  return matchSlot(post,eligible.filter(({lesson})=>lesson.englishAudience===post.audience));
  }
 
  function addButton(parent,label,handler,disabled=false){
@@ -276,27 +280,17 @@
   const select=by('shared-audience');
   const kind=by('shared-kind').value;
   const englishHomework=lesson?.english && kind==='homework';
-  let choices, fallback;
-  if(englishHomework){
-   choices=['english-all',...englishAudiences.values()];
-   if(lesson.englishAudience)choices=choices.filter(value=>value==='english-all'||value===lesson.englishAudience);
-   fallback=lesson.englishAudience||'';
-  }else{
-   choices=['all','1','2'].filter(value=>value==='all'||!lesson?.groups||lesson.groups.includes(value));
-   fallback=lesson?.groups.length===1?lesson.groups:'all';
-  }
-  // Old posts can keep their audience when edited.
-  if(existing?.audience && existing.kind===kind && !choices.includes(existing.audience)){
-   choices.push(existing.audience);
-  }
+  select.closest('label').hidden=Boolean(englishHomework);
   select.replaceChildren();
-  if(englishHomework && !fallback){
-   const placeholder=tag(select,'option','Выбери группу английского');
-   placeholder.value='';
-   placeholder.disabled=true;
+  if(englishHomework){
+   const audience=existing?.kind===kind?existing.audience:lesson.englishAudience;
+   tag(select,'option',audiences[audience]).value=audience;
+   select.value=audience;
+   return;
   }
+  const choices=['all','1','2'].filter(value=>value==='all'||!lesson?.groups||lesson.groups.includes(value));
   for(const value of choices)tag(select,'option',audiences[value]).value=value;
-  select.value=choices.includes(current)?current:fallback;
+  select.value=choices.includes(current)?current:lesson?.groups.length===1?lesson.groups:'all';
  }
 
  function openEditor(lesson,existing=null){
@@ -320,7 +314,7 @@
    drawDraftImage();
   }
   by('shared-title').textContent=lesson?'Общая запись к паре':'Объявление';
-  by('shared-context').textContent=lesson?labelDate(lesson.day)+' · '+lesson.slot+' · '+lesson.title:'';
+  by('shared-context').textContent=lesson?[labelDate(lesson.day),lesson.slot,lesson.title,lesson.english?lesson.teacher:''].filter(Boolean).join(' · '):'';
   by('shared-error').textContent='';
   showPreview(null);
   dialog.showModal();
@@ -333,7 +327,6 @@
   const expiry=by('shared-expires');
   const error=by('shared-error');
   if(draft.imageLoading){error.textContent='Подожди, картинка готовится.';return}
-  if(!audience){error.textContent='Выбери, какой группе задать ДЗ.';by('shared-audience').focus();return}
   const photo=kind==='announcement'?draftImage():null;
   if(!description && !photo?.image && !photo?.hasImage){
    error.textContent=photo?'Введи текст или добавь картинку.':'Введи текст.';
@@ -344,7 +337,17 @@
    error.textContent='Выбери дату окончания.';expiry.focus();return;
   }
   error.textContent='';
-  showPreview(draft.lesson?{...draft.lesson,kind,audience,text:description}:{kind,audience,text:description,expires:expiry.value,...photo});
+  if(draft.lesson){
+   const {teacher,...lesson}=draft.lesson;
+   const post={...lesson,kind,audience,text:description};
+   if(kind==='homework' && isEnglishAudience(audience)){
+    if(!draft.existing || draft.existing.kind!==kind)post.teacher=teacher;
+    else if('teacher' in draft.existing)post.teacher=draft.existing.teacher;
+   }
+   showPreview(post);
+  }else{
+   showPreview({kind,audience,text:description,expires:expiry.value,...photo});
+  }
   by('shared-publish').focus();
  }
 
