@@ -1,13 +1,16 @@
+import base64
 import json
 import os
 import re
 from datetime import date, datetime, timedelta
 from functools import lru_cache
+from io import BytesIO
 from urllib.parse import parse_qs
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 import psycopg
+from PIL import Image
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
@@ -16,9 +19,15 @@ from telegram_auth import MAX_INIT_DATA_BYTES, is_admin_id, is_primary_admin_id,
 MINSK = ZoneInfo("Europe/Minsk")
 TABLE_LOCK = 61741301
 REVISION_LOCK = 61741302
+MAX_IMAGE_BYTES = 512 * 1024
+MAX_REQUEST_BYTES = 720_000
 
 
 class RevisionConflict(Exception):
+    pass
+
+
+class InvalidImage(ValueError):
     pass
 
 
@@ -38,18 +47,43 @@ def text(value, maximum):
     return value
 
 
-def post_data(raw, today):
+def checked_image(value):
+    if not isinstance(value, str) or len(value) > 4 * ((MAX_IMAGE_BYTES + 2) // 3):
+        raise InvalidImage()
+    try:
+        payload = base64.b64decode(value, validate=True)
+        if not payload or len(payload) > MAX_IMAGE_BYTES:
+            raise InvalidImage()
+        with Image.open(BytesIO(payload), formats=("JPEG",)) as image:
+            if max(image.size) > 1800:
+                raise InvalidImage()
+            image.load()
+    except (ValueError, OSError, Image.DecompressionBombError) as exc:
+        raise InvalidImage() from exc
+    return value
+
+
+def post_data(raw, today, previous=None):
     kind = raw.get("kind")
     audience = raw.get("audience")
     if kind not in ("homework", "note", "announcement") or audience not in ("all", "1", "2"):
         raise ValueError()
-    data = {"kind": kind, "audience": audience, "text": text(raw.get("text"), 1600)}
+    data = {"kind": kind, "audience": audience}
     if kind == "announcement":
+        if "image" in raw:
+            image = None if raw["image"] is None else checked_image(raw["image"])
+        else:
+            image = (previous or {}).get("image")
+        if image:
+            data["image"] = image
+        description = raw.get("text")
+        data["text"] = "" if image and isinstance(description, str) and not description.strip() else text(description, 1600)
         expiry = iso_day(raw.get("expires"))
         if not today <= expiry <= today + timedelta(days=366):
             raise ValueError()
         data["expires"] = expiry.isoformat()
     else:
+        data["text"] = text(raw.get("text"), 1600)
         day = iso_day(raw.get("day"))
         groups = raw.get("groups")
         if abs((day - today).days) > 370 or groups not in ("", "1", "2", "12"):
@@ -73,7 +107,8 @@ def ensure_tables(dsn):
 
 
 def list_posts(conn, monday, today, admin_id):
-    rows = conn.execute("""SELECT payload FROM schedule_shared_posts
+    rows = conn.execute("""SELECT (payload - 'image') ||
+        jsonb_build_object('hasImage', payload ? 'image') AS payload FROM schedule_shared_posts
         WHERE (payload->>'day' >= %s AND payload->>'day' < %s)
            OR (payload->>'kind' = 'announcement' AND payload->>'expires' >= %s)
         ORDER BY id""", (monday.isoformat(), (monday + timedelta(days=7)).isoformat(), today.isoformat()))
@@ -118,7 +153,7 @@ def write_post(conn, request, today, admin_id):
             raise RevisionConflict()
         conn.execute("DELETE FROM schedule_shared_posts WHERE id = %s", (post_id,))
     else:
-        payload = post_data(request.get("post"), today)
+        payload = post_data(request["post"], today, previous)
         payload.update(id=str(post_id), revision=str(uuid4()))
         put_post(conn, post_id, payload)
 
@@ -136,7 +171,7 @@ def put_post(conn, post_id, payload):
 
 def read_request(env):
     size = int(env.get("CONTENT_LENGTH") or "0")
-    if not 0 < size <= 16000:
+    if not 0 < size <= MAX_REQUEST_BYTES:
         raise ValueError()
     request = json.loads(env["wsgi.input"].read(size))
     if not isinstance(request, dict) or (request.get("action") == "save" and not isinstance(request.get("post"), dict)):
@@ -162,17 +197,35 @@ def shared_response(env):
     today = datetime.now(MINSK).date()
     try:
         if method == "GET":
-            monday = iso_day(parse_qs(env["QUERY_STRING"]).get("date", [""])[0])
-            if monday.weekday() or abs((monday - today).days) > 370:
-                raise ValueError()
+            query = parse_qs(env["QUERY_STRING"])
+            if "image" in query:
+                image_id = UUID(query["image"][0])
+                revision = str(UUID(query.get("revision", [""])[0]))
+            else:
+                image_id = None
+                monday = iso_day(query.get("date", [""])[0])
+                if monday.weekday() or abs((monday - today).days) > 370:
+                    raise ValueError()
         else:
             request = read_request(env)
         ensure_tables(dsn)
         with psycopg.connect(dsn, connect_timeout=5, row_factory=dict_row) as conn:
             if method == "GET":
-                return "200 OK", list_posts(conn, monday, today, user if admin else None)
+                if image_id is None:
+                    return "200 OK", list_posts(conn, monday, today, user if admin else None)
+                row = conn.execute(
+                    """SELECT payload->>'image' AS image FROM schedule_shared_posts
+                    WHERE id = %s AND payload->>'revision' = %s AND payload ? 'image'
+                      AND payload->>'kind' = 'announcement' AND payload->>'expires' >= %s""",
+                    (image_id, revision, today.isoformat()),
+                ).fetchone()
+                if row is None:
+                    return "404 Not Found", {"error": "Картинка уже недоступна."}
+                return "200 OK", {"image": row["image"]}
             write_post(conn, request, today, user)
             return "200 OK", {"ok": True}
+    except InvalidImage:
+        return "400 Bad Request", {"error": "Картинка не загрузилась. Выбери другое фото."}
     except (ValueError, RecursionError):
         return "400 Bad Request", {"error": "Проверь текст, подгруппу и дату."}
     except RevisionConflict:

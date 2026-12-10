@@ -5,6 +5,10 @@
  const message=by('shared-message');
  const adminToggle=by('shared-admin-toggle');
  const adminActions=by('shared-admin-actions');
+ const imageInput=by('shared-image');
+ const imageCache=new Map();
+ const imagePrefix='data:image/jpeg;base64,';
+ const imageLimit=512*1024;
  let currentWeek='';
  let entries=[];
  let loadedAt=0;
@@ -39,6 +43,74 @@
   return button;
  }
 
+ function showImage(container,post){
+  if(!post.image && !post.hasImage)return;
+  const image=tag(container,'img','');
+  image.alt='Изображение к объявлению';
+  image.loading='lazy';
+  image.decoding='async';
+  image.style.cssText='display:block;max-width:100%;height:auto;margin-top:8px;border-radius:10px';
+  if(post.image){
+   image.src=imagePrefix+post.image;
+   return;
+  }
+  const id=post.id+':'+post.revision;
+  let loading=imageCache.get(id);
+  if(!loading){
+   loading=request('/api/shared?image='+encodeURIComponent(post.id)+'&revision='+encodeURIComponent(post.revision));
+   imageCache.set(id,loading);
+   if(imageCache.size>12)imageCache.delete(imageCache.keys().next().value);
+   loading.catch(()=>imageCache.delete(id));
+  }
+  loading.then(data=>{image.src=imagePrefix+data.image},()=>image.remove());
+ }
+
+ async function prepareImage(file){
+  if(file.size>20*1024*1024)throw Error('Выбери картинку до 20 МБ.');
+  const url=URL.createObjectURL(file);
+  try{
+   const image=new Image();
+   image.src=url;
+   await image.decode();
+   const canvas=document.createElement('canvas');
+   const context=canvas.getContext('2d',{alpha:false});
+   for(const [limit,quality] of [[1800,.9],[1500,.82],[1100,.75],[800,.7]]){
+    const scale=Math.min(1,limit/Math.max(image.naturalWidth,image.naturalHeight));
+    canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+    canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+    context.fillStyle='#fff';
+    context.fillRect(0,0,canvas.width,canvas.height);
+    context.drawImage(image,0,0,canvas.width,canvas.height);
+    const encoded=canvas.toDataURL('image/jpeg',quality);
+    if(encoded.startsWith(imagePrefix)){
+     const data=encoded.slice(imagePrefix.length);
+     if(data.length<=4*Math.floor(imageLimit/3))return data;
+    }
+   }
+   throw Error('Картинка слишком большая. Выбери другую.');
+  }finally{
+   URL.revokeObjectURL(url);
+  }
+ }
+
+ function draftImage(){
+  return {
+   image:draft.image,
+   hasImage:draft.image===undefined && Boolean(draft.existing?.hasImage),
+   id:draft.id,
+   revision:draft.existing?.revision
+  };
+ }
+
+ function drawDraftImage(){
+  if(!imageInput)return;
+  const area=by('shared-image-preview');
+  area.replaceChildren();
+  const post=draftImage();
+  showImage(area,post);
+  by('shared-image-clear').hidden=!post.image && !post.hasImage;
+ }
+
  function showEntry(container,post){
   const entry=tag(container,'div','');
   entry.className='shared-entry';
@@ -58,7 +130,8 @@
    check.checked=readLocal(localKey)===true;
    check.onchange=()=>saveLocal(localKey,check.checked);
    tag(checkLabel,'span',post.text);
-  }else tag(entry,'p',post.text);
+  }else if(post.text)tag(entry,'p',post.text);
+  if(post.kind==='announcement')showImage(entry,post);
   if(isEditing()){
    addButton(entry,'Изменить',()=>{
     const card=container.closest('article');
@@ -156,7 +229,8 @@
   if(post){
    tag(pane,'strong',kinds[post.kind]+' · '+audiences[post.audience]);
    if(post.expires)tag(pane,'p','Показывать по '+labelDate(post.expires)+' включительно');
-   tag(pane,'p',post.text);
+   if(post.text)tag(pane,'p',post.text);
+   showImage(pane,post);
   }
   by('shared-review').hidden=Boolean(post);
   by('shared-publish').hidden=!post;
@@ -181,6 +255,11 @@
   for(const option of select.options)option.disabled=Boolean(lesson?.groups && option.value!=='all' && !lesson.groups.includes(option.value));
   select.value=existing?.audience || (lesson?.groups.length===1?lesson.groups:'all');
   by('shared-text').value=existing?.text || '';
+  if(imageInput){
+   imageInput.value='';
+   by('shared-image-field').hidden=Boolean(lesson);
+   drawDraftImage();
+  }
   by('shared-title').textContent=lesson?'Общая запись к паре':'Объявление';
   by('shared-context').textContent=lesson?labelDate(lesson.day)+' · '+lesson.slot+' · '+lesson.title:'';
   by('shared-error').textContent='';
@@ -194,12 +273,18 @@
   const audience=by('shared-audience').value;
   const expiry=by('shared-expires');
   const error=by('shared-error');
-  if(!description){error.textContent='Введи текст.';by('shared-text').focus();return}
+  if(draft.imageLoading){error.textContent='Подожди, картинка готовится.';return}
+  const photo=kind==='announcement'?draftImage():null;
+  if(!description && !photo?.image && !photo?.hasImage){
+   error.textContent=photo?'Введи текст или добавь картинку.':'Введи текст.';
+   by('shared-text').focus();
+   return;
+  }
   if(!draft.lesson && (!expiry.value || !expiry.checkValidity())){
    error.textContent='Выбери дату окончания.';expiry.focus();return;
   }
   error.textContent='';
-  showPreview(draft.lesson?{...draft.lesson,kind,audience,text:description}:{kind,audience,text:description,expires:expiry.value});
+  showPreview(draft.lesson?{...draft.lesson,kind,audience,text:description}:{kind,audience,text:description,expires:expiry.value,...photo});
   by('shared-publish').focus();
  }
 
@@ -226,6 +311,38 @@
   }
  }
 
+ if(imageInput){
+  imageInput.onchange=async()=>{
+   const file=imageInput.files[0];
+   imageInput.value='';
+   if(!file || !draft || draft.lesson)return;
+   const editor=draft;
+   const operation={};
+   editor.imageLoading=operation;
+   const error=by('shared-error');
+   error.textContent='Подготавливаю картинку…';
+   try{
+    const photo=await prepareImage(file);
+    if(draft!==editor || editor.imageLoading!==operation)return;
+    editor.image=photo;
+    drawDraftImage();
+    error.textContent='';
+   }catch(failure){
+    if(draft===editor && editor.imageLoading===operation){
+     error.textContent=failure instanceof Error && !(failure instanceof DOMException)?
+      failure.message:'Картинка не открылась. Попробуй JPG или PNG.';
+    }
+   }finally{
+    if(editor.imageLoading===operation)editor.imageLoading=null;
+   }
+  };
+  by('shared-image-clear').onclick=()=>{
+   draft.image=null;
+   draft.imageLoading=null;
+   by('shared-error').textContent='';
+   drawDraftImage();
+  };
+ }
  by('shared-add-announcement').onclick=()=>openEditor(null);
  by('shared-undo').onclick=()=>save('undo');
  by('shared-review').onclick=review;

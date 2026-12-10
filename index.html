@@ -135,7 +135,9 @@ header::after{pointer-events:none}:root[data-theme="white"] header::after{border
 #shared-fields[hidden]{display:none}
 #shared-fields label{display:grid;gap:4px;font-size:13px;font-weight:650;min-width:0}
 #shared-fields label[hidden]{display:none}
-#shared-fields label:has(textarea){grid-column:1/-1}
+#shared-fields label:has(textarea),#shared-image-field{grid-column:1/-1}
+#shared-image-field[hidden]{display:none}
+#shared-image-field button{margin-top:8px}
 #shared-fields select,#shared-fields input,#shared-fields textarea{width:100%;min-width:0;min-height:40px;padding:6px 8px;font:16px system-ui;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:8px}
 #shared-fields textarea{min-height:104px;resize:vertical;line-height:1.4}
 #shared-preview{margin:12px 0;padding:11px;border-inline-start:3px solid var(--accent-border,var(--leaf));border-radius:9px;background:var(--next)}
@@ -196,6 +198,11 @@ main > header::after, :root[data-theme="white"] main > header::after {
   <label>Кому <select id="shared-audience"><option value="all">Всем</option><option value="1">1-я подгруппа</option><option value="2">2-я подгруппа</option></select></label>
   <label id="shared-expiry-label">Показывать по <input id="shared-expires" type="date"></label>
   <label>Текст <textarea id="shared-text" maxlength="1600" placeholder="Напиши, что нужно знать группе"></textarea></label>
+  <div id="shared-image-field" hidden>
+   <label>Картинка <input id="shared-image" type="file" accept="image/*"></label>
+   <div id="shared-image-preview"></div>
+   <button id="shared-image-clear" type="button" hidden>Убрать картинку</button>
+  </div>
  </div>
  <div id="shared-preview" hidden></div>
  <p id="shared-error" role="status"></p>

@@ -2,3 +2,4 @@ lxml>=5,<8
 waitress>=3,<4
 cryptography>=44,<51
 psycopg[binary]>=3.2,<4
+Pillow>=12,<14
