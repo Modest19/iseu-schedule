@@ -41,7 +41,10 @@ def text(value, maximum):
 def post_data(raw, today):
     kind = raw.get("kind")
     audience = raw.get("audience")
-    if kind not in ("homework", "note", "announcement") or audience not in ("all", "1", "2"):
+    english_homework = audience in ("english-all", "english-nikitina", "english-turdeeva")
+    if kind not in ("homework", "note", "announcement"):
+        raise ValueError()
+    if audience not in ("all", "1", "2") and not (english_homework and kind == "homework"):
         raise ValueError()
     data = {"kind": kind, "audience": audience, "text": text(raw.get("text"), 1600)}
     if kind == "announcement":
@@ -54,10 +57,12 @@ def post_data(raw, today):
         groups = raw.get("groups")
         if abs((day - today).days) > 370 or groups not in ("", "1", "2", "12"):
             raise ValueError()
-        if audience != "all" and groups and audience not in groups:
+        subject = text(raw.get("subject"), 300)
+        if english_homework and not re.search(r"(?<![а-яё])(?:иностранный|английский)\s+язык(?![а-яё])", subject, re.I):
             raise ValueError()
-        data.update(day=day.isoformat(), groups=groups,
-                    subject=text(raw.get("subject"), 300), slot=text(raw.get("slot"), 30))
+        if audience in ("1", "2") and groups and audience not in groups:
+            raise ValueError()
+        data.update(day=day.isoformat(), groups=groups, subject=subject, slot=text(raw.get("slot"), 30))
     return data
 
 
