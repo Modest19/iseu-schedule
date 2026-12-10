@@ -202,10 +202,12 @@ main > header h1{font-size:clamp(22px,7vw,26px)}
  font:25px/1 system-ui,sans-serif;
 }
 #settings-open span{font-variant-emoji:text}
-main > header::after, :root[data-theme="white"] main > header::after {
- display:block;width:176px;height:176px;right:-110px;top:50%;transform:translateY(-50%);
- border:0;box-shadow:none;z-index:-1;pointer-events:none;
- background:radial-gradient(circle at center,transparent 0 56px,color-mix(in srgb,currentColor 22%,transparent) 56px 62px,transparent 62px 72px,color-mix(in srgb,currentColor 16%,transparent) 72px 78px,transparent 78px);
+.header-tools::before {
+ content:'';position:absolute;right:0;bottom:calc(100% + 4px);width:64px;height:12px;
+ pointer-events:none;
+ background:radial-gradient(ellipse 64px 12px at top right,
+  transparent 52%,color-mix(in srgb,currentColor 22%,transparent) 53% 63%,
+  transparent 64% 79%,color-mix(in srgb,currentColor 16%,transparent) 80% 90%,transparent 91%);
 }
 :root[data-theme="custom"]{
  color-scheme:var(--custom-scheme);
