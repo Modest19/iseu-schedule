@@ -94,6 +94,9 @@ def post_data(raw, today, previous=None):
         subject = text(raw.get("subject"), 300)
         if english_homework and not re.search(r"(?<![а-яё])(?:иностранный|английский)\s+язык(?![а-яё])", subject, re.I):
             raise ValueError()
+        if english_homework and "teacher" in raw:
+            teacher = raw["teacher"]
+            data["teacher"] = "" if teacher == "" else text(teacher, 160)
         if audience in ("1", "2") and groups and audience not in groups:
             raise ValueError()
         data.update(day=day.isoformat(), groups=groups, subject=subject, slot=text(raw.get("slot"), 30))
