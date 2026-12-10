@@ -245,6 +245,12 @@ main > header::after, :root[data-theme="white"] main > header::after {
 #theme-editor{width:min(calc(100% - 24px),420px);max-height:85dvh;margin:auto;padding:16px;overflow:auto;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:16px}
 #theme-editor::backdrop{background:#0009}
 #theme-editor h2{margin:0 0 12px;font-size:20px}
+.theme-presets{margin:12px 0;padding:0;border:0;min-width:0}
+.theme-presets legend{padding:0;margin-bottom:6px;font-size:14px;font-weight:650}
+#theme-presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#theme-presets button{display:flex;align-items:center;gap:6px;padding:5px 7px;min-height:40px;font-size:13px;text-align:start}
+.theme-swatches{display:flex;flex:none;gap:2px}
+.theme-swatches span{width:9px;height:13px;border:1px solid var(--line);border-radius:3px}
 .theme-colors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
 .theme-colors label{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 6px;border:1px solid var(--line);border-radius:8px;font-size:14px}
 .theme-colors input{flex:none;width:38px;height:40px;padding:2px;border:0;background:transparent;cursor:pointer}
@@ -257,6 +263,7 @@ main > header::after, :root[data-theme="white"] main > header::after {
  <form id="theme-form">
   <h2 id="theme-editor-title">Своя тема</h2>
   <div id="theme-preview"><strong>Расписание</strong><p>08:30–09:50 · Следующая пара</p></div>
+  <fieldset class="theme-presets"><legend>Готовые палитры</legend><div id="theme-presets"></div></fieldset>
   <div class="theme-colors">
    <label>Фон <input type="color" name="paper"></label>
    <label>Карточки <input type="color" name="card"></label>
@@ -355,7 +362,13 @@ const themeEditor=by('theme-editor');
 const themeForm=by('theme-form');
 const themePreview=by('theme-preview');
 const themeEdit=by('theme-edit');
-const themeDefaults={paper:'#f2f5ef',card:'#ffffff',leaf:'#0d4935',ink:'#16362c',line:'#d4dfd5'};
+const themePresets={
+ 'Шалфей':{paper:'#e8ede7',card:'#f5f7f2',leaf:'#557264',ink:'#26372f',line:'#a3b2a7'},
+ 'Графит':{paper:'#242629',card:'#303337',leaf:'#92887a',ink:'#eeeae2',line:'#666762'},
+ 'Туман':{paper:'#e6ebef',card:'#f3f5f6',leaf:'#5e7285',ink:'#26353f',line:'#a0adb9'},
+ 'Слива':{paper:'#28242c',card:'#363039',leaf:'#a78eaa',ink:'#f0e9ef',line:'#706275'}
+};
+const themeDefaults=themePresets['Шалфей'];
 const themeColors=Object.keys(themeDefaults);
 const isHex=value=>typeof value==='string' && /^#[0-9a-f]{6}$/i.test(value);
 
@@ -385,13 +398,23 @@ function applyTheme(color){
 function formTheme(){
  return Object.fromEntries(themeColors.map(name=>[name,themeForm.elements.namedItem(name).value]));
 }
-function openThemeEditor(){
- const style=getComputedStyle(document.documentElement);
- for(const name of themeColors){
-  const current=style.getPropertyValue('--'+name).trim();
-  themeForm.elements.namedItem(name).value=customTheme?.[name]??(isHex(current)?current:themeDefaults[name]);
+function previewTheme(colors){
+ for(const name of themeColors)themeForm.elements.namedItem(name).value=colors[name];
+ setThemeColors(themePreview,colors);
+}
+for(const [name,colors] of Object.entries(themePresets)){
+ const button=tag(by('theme-presets'),'button',name);
+ button.type='button';
+ const swatches=tag(button,'span','');
+ swatches.className='theme-swatches';
+ swatches.setAttribute('aria-hidden','true');
+ for(const field of ['paper','card','leaf']){
+  tag(swatches,'span','').style.background=colors[field];
  }
- setThemeColors(themePreview,formTheme());
+ button.onclick=()=>previewTheme(colors);
+}
+function openThemeEditor(){
+ previewTheme(customTheme??themeDefaults);
  themeEditor.showModal();
 }
 applyTheme(readLocal('theme'));
