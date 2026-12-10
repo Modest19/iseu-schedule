@@ -342,7 +342,7 @@ article[data-assessment="credit"]{border-inline-start:4px solid #b2843d}
  <h2 id="schedule-settings-title">Настройки</h2>
  <div class="filters"><div class="group-filter" role="group" aria-label="Подгруппа"><span>Подгруппа</span><div id="subgroup"><button data-group="all">Все</button> <button data-group="1">1-я</button> <button data-group="2">2-я</button></div></div>
 <div class="theme-settings"><label class="theme-picker">Тема <select id="theme"><option value="green">Зелёная</option><option value="blue">Синяя</option><option value="violet">Фиолетовая</option><option value="amber">Янтарная</option><option value="teal">Бирюзовая</option><option value="berry">Ягодная</option><option value="white">Белая</option><option value="black">Чёрная</option><option value="gray">Серая</option><optgroup id="theme-saved-options" label="Мои темы"></optgroup><option value="custom">Своя тема…</option></select></label><button id="theme-edit" type="button" hidden>Настроить</button></div></div>
-<label id="english-filter" class="english-filter">Английский <select id="english-teacher"><option value="">Все преподаватели</option><option>Никитина Людмила Николаевна</option><option>Тюрдеева Анастасия Игоревна</option></select></label>
+<label id="english-filter" class="english-filter">Английский <select id="english-teacher"><option value="">Все преподаватели</option><option data-homework-audience="english-nikitina">Никитина Людмила Николаевна</option><option data-homework-audience="english-turdeeva">Тюрдеева Анастасия Игоревна</option></select></label>
  <form method="dialog" class="settings-actions"><button type="submit">Готово</button></form>
 </dialog>
 <main><header>
@@ -910,6 +910,7 @@ function lessonCard(parent,day,row){
    card.dataset.sharedDay=day;
    card.dataset.sharedSlot=time;
    card.dataset.sharedSubject=subject;
+   if(isEnglishLesson(subject))card.dataset.sharedEnglishTeacher=teacherFromDetails(details);
    card.dataset.sharedGroups=[...new Set(subgroupNumbers(row))].sort().join('');
   }
   const head=tag(card,'div','');
