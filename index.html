@@ -363,12 +363,12 @@ const themeForm=by('theme-form');
 const themePreview=by('theme-preview');
 const themeEdit=by('theme-edit');
 const themePresets={
- 'Зелёная':{paper:'#e8ede7',card:'#f5f7f2',leaf:'#557264',ink:'#26372f',line:'#a3b2a7'},
- 'Графит':{paper:'#242629',card:'#303337',leaf:'#92887a',ink:'#eeeae2',line:'#666762'},
- 'Туман':{paper:'#e6ebef',card:'#f3f5f6',leaf:'#5e7285',ink:'#26353f',line:'#a0adb9'},
- 'Лиловая':{paper:'#28242c',card:'#363039',leaf:'#a78eaa',ink:'#f0e9ef',line:'#706275'}
+ sage:{name:'Светло-зелёный',colors:{paper:'#e8ede7',card:'#f5f7f2',leaf:'#557264',ink:'#26372f',line:'#a3b2a7'}},
+ graphite:{name:'Графит',colors:{paper:'#242629',card:'#303337',leaf:'#92887a',ink:'#eeeae2',line:'#666762'}},
+ sky:{name:'Небесный',colors:{paper:'#e6ebef',card:'#f3f5f6',leaf:'#5e7285',ink:'#26353f',line:'#a0adb9'}},
+ violet:{name:'Лиловая',colors:{paper:'#28242c',card:'#363039',leaf:'#a78eaa',ink:'#f0e9ef',line:'#706275'}}
 };
-const themeDefaults=themePresets['Зелёная'];
+const themeDefaults=themePresets.sage.colors;
 const themeColors=Object.keys(themeDefaults);
 const isHex=value=>typeof value==='string' && /^#[0-9a-f]{6}$/i.test(value);
 
@@ -402,7 +402,7 @@ function previewTheme(colors){
  for(const name of themeColors)themeForm.elements.namedItem(name).value=colors[name];
  setThemeColors(themePreview,colors);
 }
-for(const [name,colors] of Object.entries(themePresets)){
+for(const {name,colors} of Object.values(themePresets)){
  const button=tag(by('theme-presets'),'button',name);
  button.type='button';
  const swatches=tag(button,'span','');
