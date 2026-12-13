@@ -143,10 +143,12 @@ header::after{pointer-events:none}:root[data-theme="white"] header::after{border
 #shared-preview{margin:12px 0;padding:11px;border-inline-start:3px solid var(--accent-border,var(--leaf));border-radius:9px;background:var(--next)}
 #shared-editor .shared-controls{border-top:1px solid var(--line);padding-top:10px}
 #shared-close{margin-inline-start:auto}
-#schedule-changes{margin:12px 0;padding:10px 12px;border:1px solid var(--line);border-radius:13px;background:var(--card);font-size:14px}
-#schedule-changes summary{font-weight:650;cursor:pointer}
-#schedule-changes ul{margin:6px 0 0;padding-inline-start:20px}
-#schedule-changes li + li{margin-top:5px}
+:is(#schedule-changes,#exams){margin:12px 0;padding:10px 12px;border:1px solid var(--line);border-radius:13px;background:var(--card);font-size:14px}
+:is(#schedule-changes,#exams) summary{font-weight:650;cursor:pointer}
+:is(#schedule-changes,#exams) ul{margin:6px 0 0;padding-inline-start:20px}
+:is(#schedule-changes,#exams) li + li{margin-top:5px}
+#exams time{color:inherit}
+.exam-source{margin:8px 0 0;font-size:13px}
 #after-day:not(:empty){margin-top:14px}
 #after-day p{margin:6px 0;font-size:15px}
 .today-hours,.schedule-gap{margin:6px 2px;color:var(--ink);font-size:13px;font-weight:650}
@@ -352,6 +354,17 @@ article[data-assessment="credit"]{border-inline-start:4px solid #b2843d}
 <div class="controls"><button aria-label="Предыдущая неделя" id="prev">←</button><strong id="range"></strong><button id="next" aria-label="Следующая неделя">→</button></div>
 <div id="days" class="days"></div>
 <section id="shared-announcements" aria-label="Объявления"></section>
+<details id="exams">
+ <summary>Экзамены · январь 2027</summary>
+ <ul>
+  <li><time datetime="2027-01-06">6 января</time> — Аналитическая геометрия и линейная алгебра</li>
+  <li><time datetime="2027-01-11">11 января</time> — Механика</li>
+  <li><time datetime="2027-01-19">19 января</time> — Математический анализ</li>
+  <li><time datetime="2027-01-23">23 января</time> — Химия</li>
+  <li>История белорусской государственности — дата уточняется</li>
+ </ul>
+ <p class="exam-source">По информации старосты.</p>
+</details>
 <div id="changes" aria-live="polite"></div>
 <section id="list" aria-live="polite"></section>
 <div id="note" role="status"></div>
@@ -1039,6 +1052,7 @@ function updateCalendar(){
  el.setAttribute('aria-label',fmt(d,{dateStyle:'full'}));
 }
 updateCalendar();
+rememberDisclosure(by('exams'),'exams',false);
 function tick(){
  updateCalendar();
  const newDay=minskToday();
