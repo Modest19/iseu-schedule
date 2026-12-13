@@ -143,11 +143,14 @@ header::after{pointer-events:none}:root[data-theme="white"] header::after{border
 #shared-preview{margin:12px 0;padding:11px;border-inline-start:3px solid var(--accent-border,var(--leaf));border-radius:9px;background:var(--next)}
 #shared-editor .shared-controls{border-top:1px solid var(--line);padding-top:10px}
 #shared-close{margin-inline-start:auto}
-:is(#schedule-changes,#exams){margin:12px 0;padding:10px 12px;border:1px solid var(--line);border-radius:13px;background:var(--card);font-size:14px}
-:is(#schedule-changes,#exams) summary{font-weight:650;cursor:pointer}
-:is(#schedule-changes,#exams) ul{margin:6px 0 0;padding-inline-start:20px}
-:is(#schedule-changes,#exams) li + li{margin-top:5px}
-#exams time{color:inherit}
+#schedule-changes{margin:12px 0;padding:10px 12px;border:1px solid var(--line);border-radius:13px;background:var(--card);font-size:14px}
+#schedule-changes summary{font-weight:650;cursor:pointer}
+#schedule-changes ul{margin:6px 0 0;padding-inline-start:20px}
+#schedule-changes li + li{margin-top:5px}
+#exams ul{padding-inline-start:20px;margin:0;font-size:14px}
+#exams li + li{margin-top:8px}
+#exams time{color:inherit;font-weight:650}
+#exams-open{margin-inline-end:auto}
 .exam-source{margin:8px 0 0;font-size:13px}
 #after-day:not(:empty){margin-top:14px}
 #after-day p{margin:6px 0;font-size:15px}
@@ -167,9 +170,9 @@ header > small,:root[data-theme] header > small{color:var(--ink);opacity:.75;let
 .filters{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:8px 0}
 .english-filter:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0;font-size:13px;font-weight:650}
 .english-filter select{flex:1;min-width:0;max-width:260px;min-height:42px;padding:5px 8px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit;text-overflow:ellipsis}
-#schedule-settings{width:min(calc(100% - 24px),420px);max-height:85dvh;margin:auto;padding:16px;overflow:auto;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:16px}
-#schedule-settings::backdrop{background:#0009}
-#schedule-settings h2{margin:0 0 12px;font-size:20px}
+:is(#schedule-settings,#exams){width:min(calc(100% - 24px),420px);max-height:85dvh;margin:auto;padding:16px;overflow:auto;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:16px}
+:is(#schedule-settings,#exams)::backdrop{background:#0009}
+:is(#schedule-settings,#exams) h2{margin:0 0 12px;font-size:20px}
 #schedule-settings .filters{display:grid;gap:12px;margin:12px 0}
 #schedule-settings .group-filter{justify-content:space-between}
 #schedule-settings .theme-picker select{max-width:175px}
@@ -343,7 +346,22 @@ article[data-assessment="credit"]{border-inline-start:4px solid #b2843d}
  <div class="filters"><div class="group-filter" role="group" aria-label="Подгруппа"><span>Подгруппа</span><div id="subgroup"><button data-group="all">Все</button> <button data-group="1">1-я</button> <button data-group="2">2-я</button></div></div>
 <div class="theme-settings"><label class="theme-picker">Тема <select id="theme"><option value="green">Зелёная</option><option value="blue">Синяя</option><option value="violet">Фиолетовая</option><option value="amber">Янтарная</option><option value="teal">Бирюзовая</option><option value="berry">Ягодная</option><option value="white">Белая</option><option value="black">Чёрная</option><option value="gray">Серая</option><optgroup id="theme-saved-options" label="Мои темы"></optgroup><option value="custom">Своя тема…</option></select></label><button id="theme-edit" type="button" hidden>Настроить</button></div></div>
 <label id="english-filter" class="english-filter">Английский <select id="english-teacher"><option value="">Все преподаватели</option><option data-homework-audience="english-nikitina">Никитина Людмила Николаевна</option><option data-homework-audience="english-turdeeva">Тюрдеева Анастасия Игоревна</option></select></label>
- <form method="dialog" class="settings-actions"><button type="submit">Готово</button></form>
+ <form method="dialog" class="settings-actions">
+  <button id="exams-open" type="button" aria-haspopup="dialog" aria-controls="exams">Экзамены</button>
+  <button type="submit">Готово</button>
+ </form>
+</dialog>
+<dialog id="exams" aria-labelledby="exams-title">
+ <h2 id="exams-title">Экзамены · январь 2027</h2>
+ <ul>
+  <li><time datetime="2027-01-06">6 января</time> — Аналитическая геометрия и линейная алгебра</li>
+  <li><time datetime="2027-01-11">11 января</time> — Механика</li>
+  <li><time datetime="2027-01-19">19 января</time> — Математический анализ</li>
+  <li><time datetime="2027-01-23">23 января</time> — Химия</li>
+  <li>История белорусской государственности — дата уточняется</li>
+ </ul>
+ <p class="exam-source">По информации старосты.</p>
+ <form method="dialog" class="settings-actions"><button type="submit">Назад</button></form>
 </dialog>
 <main><header>
  <small>МГЭИ · А61МФ1</small><h1>Расписание</h1>
@@ -354,17 +372,6 @@ article[data-assessment="credit"]{border-inline-start:4px solid #b2843d}
 <div class="controls"><button aria-label="Предыдущая неделя" id="prev">←</button><strong id="range"></strong><button id="next" aria-label="Следующая неделя">→</button></div>
 <div id="days" class="days"></div>
 <section id="shared-announcements" aria-label="Объявления"></section>
-<details id="exams">
- <summary>Экзамены · январь 2027</summary>
- <ul>
-  <li><time datetime="2027-01-06">6 января</time> — Аналитическая геометрия и линейная алгебра</li>
-  <li><time datetime="2027-01-11">11 января</time> — Механика</li>
-  <li><time datetime="2027-01-19">19 января</time> — Математический анализ</li>
-  <li><time datetime="2027-01-23">23 января</time> — Химия</li>
-  <li>История белорусской государственности — дата уточняется</li>
- </ul>
- <p class="exam-source">По информации старосты.</p>
-</details>
 <div id="changes" aria-live="polite"></div>
 <section id="list" aria-live="polite"></section>
 <div id="note" role="status"></div>
@@ -417,6 +424,7 @@ function rememberDisclosure(details,name,defaultOpen){
  });
 }
 by('settings-open').onclick=()=>by('schedule-settings').showModal();
+by('exams-open').onclick=()=>by('exams').showModal();
 const theme=by('theme');
 const themeEditor=by('theme-editor');
 const themeForm=by('theme-form');
@@ -1052,7 +1060,6 @@ function updateCalendar(){
  el.setAttribute('aria-label',fmt(d,{dateStyle:'full'}));
 }
 updateCalendar();
-rememberDisclosure(by('exams'),'exams',false);
 function tick(){
  updateCalendar();
  const newDay=minskToday();
