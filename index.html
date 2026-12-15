@@ -152,8 +152,16 @@ header::after{pointer-events:none}:root[data-theme="white"] header::after{border
 #exams li strong,#exams time{display:block;color:inherit}
 #exams .exam-card-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 10px;margin-bottom:4px;font-size:13px}
 #exams time,#exams .exam-countdown{font-weight:650}
-#exams .exam-countdown{padding:1px 6px;border-radius:6px;background:var(--next)}
-#exams li p{margin:4px 0 0}
+#exams .exam-kind{padding:2px 8px;border:1px solid var(--line);border-radius:7px;font-weight:750}
+#exams [data-kind="exams"] .exam-kind{background:var(--next);border-color:var(--accent-border,var(--line))}
+#exams time{margin-bottom:2px;font-size:13px}
+#exams li > strong{font-size:15px}
+#exams .exam-facts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 8px;margin:8px 0 0}
+#exams .exam-facts dt{font-size:13px}
+#exams .exam-facts dd{margin:0;font-weight:650}
+#exams .exam-slots{display:flex;flex-wrap:wrap;gap:3px 8px}
+#exams .exam-slots span{white-space:nowrap}
+#exams li p{margin:6px 0 0}
 #exams .exam-meta,.exam-source,#exam-history-pending{font-size:13px}
 .exam-source,#exam-history-pending{margin:8px 0 0}
 .schedule-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(max-content,1.12fr)}
@@ -945,16 +953,24 @@ function drawSession(){
  list.replaceChildren();
  for(const entry of entries){
   const card=tag(list,'li','');
+  card.dataset.kind=entry.kind;
   const dateValue=new Date(entry.day+'T00:00:00Z');
   const head=tag(card,'div','');
   head.className='exam-card-head';
-  const date=tag(head,'time',fmt(dateValue,{weekday:'short',day:'numeric',month:'long'}));
-  date.dateTime=entry.day;
+  tag(head,'span',entry.kind==='exams'?'Экзамен':'Консультация').className='exam-kind';
   tag(head,'span',examDaysLeft(dateValue,today)).className='exam-countdown';
+  const date=tag(card,'time',fmt(dateValue,{weekday:'short',day:'numeric',month:'long'}));
+  date.dateTime=entry.day;
   tag(card,'strong',entry.name);
-  const kind=entry.kind==='exams'?'Экзамен':'Консультация';
-  tag(card,'p',[kind,entry.times.join(' · ')].filter(Boolean).join(' · '));
-  const details=[entry.location,entry.teacher,entry.form].filter(Boolean);
+  const facts=tag(card,'dl','');
+  facts.className='exam-facts';
+  tag(facts,'dt','Время');
+  const slots=tag(facts,'dd',entry.times.length?'':'Уточняется');
+  slots.className='exam-slots';
+  for(const time of entry.times)tag(slots,'span',time);
+  tag(facts,'dt','Место');
+  tag(facts,'dd',entry.location||'Уточняется');
+  const details=[entry.teacher,entry.form].filter(Boolean);
   if(details.length)tag(card,'p',details.join(' · ')).className='exam-meta';
  }
  if(!list.children.length)tag(list,'li','В расписании пока нет записей.');
