@@ -147,11 +147,15 @@ header::after{pointer-events:none}:root[data-theme="white"] header::after{border
 #schedule-changes summary{font-weight:650;cursor:pointer}
 #schedule-changes ul{margin:6px 0 0;padding-inline-start:20px}
 #schedule-changes li + li{margin-top:5px}
-#exams ul{padding-inline-start:20px;margin:0;font-size:14px}
-#exams li + li{margin-top:8px}
-#exams time{color:inherit;font-weight:650}
+#exams h3{margin:16px 0 8px;font-size:15px}
+#exams ul{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+#exams li{padding:10px 12px;border:1px solid var(--line);border-radius:11px;background:var(--paper);font-size:14px}
+#exams li strong,#exams time{display:block;color:inherit}
+#exams time{font-weight:650;font-size:13px;margin-bottom:3px}
+#exams li p{margin:4px 0 0}
+#exams .exam-meta,.exam-source,#exam-history-pending{font-size:13px}
+.exam-source,#exam-history-pending{margin:8px 0 0}
 #exams-open{margin-inline-end:auto}
-.exam-source{margin:8px 0 0;font-size:13px}
 #after-day:not(:empty){margin-top:14px}
 #after-day p{margin:6px 0;font-size:15px}
 .today-hours,.schedule-gap{margin:6px 2px;color:var(--ink);font-size:13px;font-weight:650}
@@ -353,14 +357,11 @@ article[data-assessment="credit"]{border-inline-start:4px solid #b2843d}
 </dialog>
 <dialog id="exams" aria-labelledby="exams-title">
  <h2 id="exams-title">Экзамены · январь 2027</h2>
- <ul>
-  <li><time datetime="2027-01-06">6 января</time> — Аналитическая геометрия и линейная алгебра</li>
-  <li><time datetime="2027-01-11">11 января</time> — Механика</li>
-  <li><time datetime="2027-01-19">19 января</time> — Математический анализ</li>
-  <li><time datetime="2027-01-23">23 января</time> — Химия</li>
-  <li>История белорусской государственности — дата уточняется</li>
- </ul>
- <p class="exam-source">По информации старосты.</p>
+ <ul id="exam-list" aria-label="Экзамены"></ul>
+ <p id="exam-history-pending">История белорусской государственности — дата экзамена уточняется.</p>
+ <h3 id="exam-consultations-title">Консультации</h3>
+ <ul id="exam-consultations" aria-labelledby="exam-consultations-title"></ul>
+ <p id="exam-status" class="exam-source" role="status"></p>
  <form method="dialog" class="settings-actions"><button type="submit">Назад</button></form>
 </dialog>
 <main><header>
@@ -424,7 +425,7 @@ function rememberDisclosure(details,name,defaultOpen){
  });
 }
 by('settings-open').onclick=()=>by('schedule-settings').showModal();
-by('exams-open').onclick=()=>by('exams').showModal();
+by('exams-open').onclick=openSession;
 const theme=by('theme');
 const themeEditor=by('theme-editor');
 const themeForm=by('theme-form');
@@ -860,6 +861,100 @@ function interval(day,row){
  const midnight=Date.parse(day+'T00:00:00+03:00');
  const minutes=(h,m)=>(Number(h)*60+Number(m))*60000;
  return [midnight+minutes(match[1],match[2]),midnight+minutes(match[3],match[4])];
+}
+// Published ISEU timetable captured on 15 December, used when a week is unavailable.
+const examSnapshot=[
+ [5,"конс. Аналитическая геометрия и линейная алгебра","ст.пр. Борботко Елена Петровна","246, К3",["14:55-16:15"]],
+ [6,"Экзамен (в устной форме) Аналитическая геометрия и линейная алгебра","ст.пр. Борботко Елена Петровна","246, К3",["08:30-09:50","10:05-11:25","11:35-12:55"]],
+ [9,"конс. Механика","проф. Чикова Тамара Семеновна","214, К3",["14:55-16:15"]],
+ [11,"Экзамен (в устной форме) Механика","проф. Чикова Тамара Семеновна","214, К3",["08:30-09:50","10:05-11:25","11:35-12:55"]],
+ [14,"конс. История белорусской государственности","ст. преподаватель Гаврилов Вадим Иванович","211, К2",["16:35-17:55"]],
+ [15,"конс. История белорусской государственности","ст. преподаватель Гаврилов Вадим Иванович","211, К2",["13:25-14:45","14:55-16:15","16:35-17:55"]],
+ [18,"конс. Математический анализ","доц. Катковская Ирина Николаевна","214, К3",["14:55-16:15"]],
+ [19,"Экзамен (в устной форме) Математический анализ","доц. Катковская Ирина Николаевна","214, К3",["08:30-09:50","10:05-11:25","11:35-12:55"]],
+ [22,"конс. Неорганическая и органическая химия","пр. Борсток Елена Петровна","21, К1",["14:25-15:45"]],
+ [23,"Экзамен (в устной форме) Неорганическая и органическая химия","пр. Борсток Елена Петровна","21, К1",["08:00-09:20","09:35-10:55","11:05-12:25"]]
+];
+const januaryStart=new Date('2027-01-01T00:00:00Z');
+const januaryEnd='2027-01-31';
+const examWeeks=Array.from({length:5},(_,i)=>shift(mondayOf(januaryStart),i*7));
+const examSnapshotDate=Date.parse('2026-12-15T00:00:00+03:00');
+const examWeekRecords=new Map();
+let examRequest=null;
+
+function sessionEntries(weeks){
+ const entries=new Map();
+ for(const [day,rows] of Object.entries(weeks).sort(([a],[b])=>a.localeCompare(b))){
+  if(day<key(januaryStart)||day>januaryEnd)continue;
+  for(const row of rows){
+   const [time,subject,...details]=row.split(' · ');
+   const exam=subject?.match(/^экзамен(?=$|[\s(.:—-])\s*(?:\(([^)]+)\))?\s*[:.—-]?\s*(.+)$/iu);
+   const consult=subject?.match(/^конс(?:ультация)?[.\s]+(.+)$/iu);
+   if(!exam&&!consult)continue;
+   const name=exam?exam[2]:consult[1];
+   const form=exam?.[1]||'';
+   const room=details.find(value=>/^\s*ауд\./i.test(value));
+   const location=room?roomLabel(room):'';
+   const teacher=teacherFromDetails(details);
+   const kind=exam?'exams':'consultations';
+   const id=JSON.stringify([day,kind,name,form,teacher,location]);
+   if(!entries.has(id))entries.set(id,{day,kind,name,form,teacher,location,times:new Set()});
+   if(time)entries.get(id).times.add(time.replace(/\s*[-–—]\s*/g,'–'));
+  }
+ }
+ return [...entries.values()];
+}
+
+function drawSession(){
+ const weeks={};
+ for(const [day,subject,teacher,room,times] of examSnapshot){
+  const date=key(shift(januaryStart,day-1));
+  weeks[date]=times.map(time=>[time,subject,teacher,'ауд. '+room].join(' · '));
+ }
+ for(const monday of examWeeks){
+  const id=key(monday), record=examWeekRecords.get(id);
+  if(!record || record.at<examSnapshotDate)continue;
+  const last=key(shift(monday,6));
+  for(const date of Object.keys(weeks)){
+   if(date>=id&&date<=last)delete weeks[date];
+  }
+  Object.assign(weeks,record.data);
+ }
+ const entries=sessionEntries(weeks);
+ for(const [kind,id] of [['exams','exam-list'],['consultations','exam-consultations']]){
+  const list=by(id);
+  list.replaceChildren();
+  for(const entry of entries.filter(item=>item.kind===kind)){
+   const card=tag(list,'li','');
+   const date=tag(card,'time',fmt(new Date(entry.day+'T00:00:00Z'),{weekday:'short',day:'numeric',month:'long'}));
+   date.dateTime=entry.day;
+   tag(card,'strong',entry.name);
+   if(entry.times.size)tag(card,'p',[...entry.times].sort((a,b)=>a.localeCompare(b,'ru',{numeric:true})).join(' · '));
+   const details=[entry.location,entry.teacher,entry.form].filter(Boolean);
+   if(details.length)tag(card,'p',details.join(' · ')).className='exam-meta';
+  }
+  if(!list.children.length)tag(list,'li','В расписании пока нет записей.');
+ }
+ by('exam-history-pending').hidden=entries.some(entry=>entry.kind==='exams'&&/история\s+белорусской\s+государственности/iu.test(entry.name));
+}
+
+function openSession(){
+ by('exams').showModal();
+ drawSession();
+ if(examRequest)return;
+ const status=by('exam-status');
+ status.textContent='Обновляю данные с сайта МГЭИ…';
+ examRequest=Promise.allSettled(examWeeks.map(async monday=>{
+  const record=await weekData(monday);
+  const id=key(monday), previous=examWeekRecords.get(id);
+  if(!previous||record.at>=previous.at)examWeekRecords.set(id,record);
+  return !record.offline&&!record.stale&&record.at>=examSnapshotDate;
+ })).then(results=>{
+  drawSession();
+  status.textContent=results.every(result=>result.status==='fulfilled'&&result.value)
+   ?'Расписание МГЭИ · А61МФ1'
+   :'Часть недель не обновилась. Для них показаны доступные данные МГЭИ.';
+ }).finally(()=>{examRequest=null;});
 }
 const hwDialog=by('homework');
 let activeHomework='';
