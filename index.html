@@ -147,11 +147,12 @@ header::after{pointer-events:none}:root[data-theme="white"] header::after{border
 #schedule-changes summary{font-weight:650;cursor:pointer}
 #schedule-changes ul{margin:6px 0 0;padding-inline-start:20px}
 #schedule-changes li + li{margin-top:5px}
-#exams h3{margin:16px 0 8px;font-size:15px}
 #exams ul{display:grid;gap:8px;margin:0;padding:0;list-style:none}
 #exams li{padding:10px 12px;border:1px solid var(--line);border-radius:11px;background:var(--paper);font-size:14px}
 #exams li strong,#exams time{display:block;color:inherit}
-#exams time{font-weight:650;font-size:13px;margin-bottom:3px}
+#exams .exam-card-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 10px;margin-bottom:4px;font-size:13px}
+#exams time,#exams .exam-countdown{font-weight:650}
+#exams .exam-countdown{padding:1px 6px;border-radius:6px;background:var(--next)}
 #exams li p{margin:4px 0 0}
 #exams .exam-meta,.exam-source,#exam-history-pending{font-size:13px}
 .exam-source,#exam-history-pending{margin:8px 0 0}
@@ -357,11 +358,9 @@ article[data-assessment="credit"]{border-inline-start:4px solid #b2843d}
  </form>
 </dialog>
 <dialog id="exams" aria-labelledby="exams-title">
- <h2 id="exams-title">Экзамены · январь 2027</h2>
- <ul id="exam-list" aria-label="Экзамены"></ul>
+ <h2 id="exams-title">Экзамены и консультации · январь 2027</h2>
+ <ul id="exam-list" aria-label="Расписание сессии по датам"></ul>
  <p id="exam-history-pending">История белорусской государственности — дата экзамена уточняется.</p>
- <h3 id="exam-consultations-title">Консультации</h3>
- <ul id="exam-consultations" aria-labelledby="exam-consultations-title"></ul>
  <p id="exam-status" class="exam-source" role="status"></p>
  <form method="dialog" class="settings-actions"><button type="submit">Назад</button></form>
 </dialog>
@@ -911,6 +910,17 @@ function sessionEntries(weeks){
  return [...entries.values()];
 }
 
+const examDayPlural=new Intl.PluralRules('ru');
+function examDaysLeft(date,today){
+ const days=(date-today)/86400000;
+ if(days<0)return 'Прошло';
+ if(!days)return 'Сегодня';
+ if(days===1)return 'Завтра';
+ const form=examDayPlural.select(days);
+ const noun=form==='one'?'день':form==='few'?'дня':'дней';
+ return 'Осталось '+days+' '+noun;
+}
+
 function drawSession(){
  const weeks={};
  for(const [day,subject,teacher,room,times] of examSnapshot){
@@ -926,21 +936,28 @@ function drawSession(){
   }
   Object.assign(weeks,record.data);
  }
- const entries=sessionEntries(weeks);
- for(const [kind,id] of [['exams','exam-list'],['consultations','exam-consultations']]){
-  const list=by(id);
-  list.replaceChildren();
-  for(const entry of entries.filter(item=>item.kind===kind)){
-   const card=tag(list,'li','');
-   const date=tag(card,'time',fmt(new Date(entry.day+'T00:00:00Z'),{weekday:'short',day:'numeric',month:'long'}));
-   date.dateTime=entry.day;
-   tag(card,'strong',entry.name);
-   if(entry.times.size)tag(card,'p',[...entry.times].sort((a,b)=>a.localeCompare(b,'ru',{numeric:true})).join(' · '));
-   const details=[entry.location,entry.teacher,entry.form].filter(Boolean);
-   if(details.length)tag(card,'p',details.join(' · ')).className='exam-meta';
-  }
-  if(!list.children.length)tag(list,'li','В расписании пока нет записей.');
+ const entries=sessionEntries(weeks).map(entry=>({
+  ...entry,
+  times:[...entry.times].sort((a,b)=>a.localeCompare(b,'ru',{numeric:true}))
+ })).sort((a,b)=>a.day.localeCompare(b.day)||(a.times[0]||'').localeCompare(b.times[0]||'','ru',{numeric:true}));
+ const list=by('exam-list');
+ const today=minskToday();
+ list.replaceChildren();
+ for(const entry of entries){
+  const card=tag(list,'li','');
+  const dateValue=new Date(entry.day+'T00:00:00Z');
+  const head=tag(card,'div','');
+  head.className='exam-card-head';
+  const date=tag(head,'time',fmt(dateValue,{weekday:'short',day:'numeric',month:'long'}));
+  date.dateTime=entry.day;
+  tag(head,'span',examDaysLeft(dateValue,today)).className='exam-countdown';
+  tag(card,'strong',entry.name);
+  const kind=entry.kind==='exams'?'Экзамен':'Консультация';
+  tag(card,'p',[kind,entry.times.join(' · ')].filter(Boolean).join(' · '));
+  const details=[entry.location,entry.teacher,entry.form].filter(Boolean);
+  if(details.length)tag(card,'p',details.join(' · ')).className='exam-meta';
  }
+ if(!list.children.length)tag(list,'li','В расписании пока нет записей.');
  by('exam-history-pending').hidden=entries.some(entry=>entry.kind==='exams'&&/история\s+белорусской\s+государственности/iu.test(entry.name));
 }
 
@@ -1167,6 +1184,7 @@ function tick(){
  if(key(newDay)!==key(today)){
   if(key(chosen)===key(today))chosen=newDay;
   today=newDay;render();
+  if(by('exams').open)drawSession();
  }else updateStatus();
 }
 setInterval(tick,15000);
