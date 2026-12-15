@@ -924,6 +924,7 @@ function examDaysLeft(date,today){
  if(days<0)return 'Прошло';
  if(!days)return 'Сегодня';
  if(days===1)return 'Завтра';
+ if(days===2)return 'Послезавтра';
  const form=examDayPlural.select(days);
  const noun=form==='one'?'день':form==='few'?'дня':'дней';
  return 'Осталось '+days+' '+noun;
