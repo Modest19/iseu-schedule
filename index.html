@@ -155,7 +155,9 @@ header::after{pointer-events:none}:root[data-theme="white"] header::after{border
 #exams li p{margin:4px 0 0}
 #exams .exam-meta,.exam-source,#exam-history-pending{font-size:13px}
 .exam-source,#exam-history-pending{margin:8px 0 0}
-#exams-open{margin-inline-end:auto}
+.schedule-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(max-content,1.12fr)}
+.schedule-nav button{min-width:0;padding-inline:4px;font-size:clamp(.75rem,4vw,1rem);overflow-wrap:anywhere}
+#exams-open{background:color-mix(in srgb,var(--card) 86%,var(--ink));font-weight:650}
 #after-day:not(:empty){margin-top:14px}
 #after-day p{margin:6px 0;font-size:15px}
 .today-hours,.schedule-gap{margin:6px 2px;color:var(--ink);font-size:13px;font-weight:650}
@@ -351,7 +353,6 @@ article[data-assessment="credit"]{border-inline-start:4px solid #b2843d}
 <div class="theme-settings"><label class="theme-picker">Тема <select id="theme"><option value="green">Зелёная</option><option value="blue">Синяя</option><option value="violet">Фиолетовая</option><option value="amber">Янтарная</option><option value="teal">Бирюзовая</option><option value="berry">Ягодная</option><option value="white">Белая</option><option value="black">Чёрная</option><option value="gray">Серая</option><optgroup id="theme-saved-options" label="Мои темы"></optgroup><option value="custom">Своя тема…</option></select></label><button id="theme-edit" type="button" hidden>Настроить</button></div></div>
 <label id="english-filter" class="english-filter">Английский <select id="english-teacher"><option value="">Все преподаватели</option><option data-homework-audience="english-nikitina">Никитина Людмила Николаевна</option><option data-homework-audience="english-turdeeva">Тюрдеева Анастасия Игоревна</option></select></label>
  <form method="dialog" class="settings-actions">
-  <button id="exams-open" type="button" aria-haspopup="dialog" aria-controls="exams">Экзамены</button>
   <button type="submit">Готово</button>
  </form>
 </dialog>
@@ -369,7 +370,12 @@ article[data-assessment="credit"]{border-inline-start:4px solid #b2843d}
  <button id="settings-open" type="button" aria-label="Настройки" aria-haspopup="dialog" aria-controls="schedule-settings"><span aria-hidden="true">⚙︎</span></button>
  <time id="calendar"><span></span><b></b><small></small></time>
 </header>
-<nav aria-label="Режим просмотра"><button id="today">Сегодня</button><button id="tomorrow">Завтра</button><button id="week">Неделя</button></nav>
+<nav class="schedule-nav" aria-label="Расписание">
+ <button id="today" type="button">Сегодня</button>
+ <button id="tomorrow" type="button">Завтра</button>
+ <button id="week" type="button">Неделя</button>
+ <button id="exams-open" type="button" aria-haspopup="dialog" aria-controls="exams">Экзамены</button>
+</nav>
 <div class="controls"><button aria-label="Предыдущая неделя" id="prev">←</button><strong id="range"></strong><button id="next" aria-label="Следующая неделя">→</button></div>
 <div id="days" class="days"></div>
 <section id="shared-announcements" aria-label="Объявления"></section>
