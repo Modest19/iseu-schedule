@@ -305,7 +305,7 @@ public final class ScheduleWidget extends AppWidgetProvider {
                 "  return [lab === '1' ? 1 : lab === '2' ? 2 : 0," +
                 "          teacher === 'english-turdeeva' ? 1 : teacher === 'english-nikitina' ? 2 : 0];" +
                 "})()";
-        private static final String ADD_BUTTON =
+        private static final String ADD_BUTTON = (
                 "(() => {" +
                 "  const actions = document.querySelector('#schedule-settings .settings-actions');" +
                 "  if (!actions || document.getElementById('android-add-widget')) return;" +
@@ -321,7 +321,7 @@ public final class ScheduleWidget extends AppWidgetProvider {
                 "  actions.style.gap = '8px';" +
                 "  actions.style.flexWrap = 'wrap';" +
                 "  actions.prepend(button);" +
-                "})()".replace("FILTERS", READ_FILTERS.trim());
+                "})()").replace("FILTERS", READ_FILTERS.trim());
         private static final String BACK =
                 "(() => {" +
                 "  const dialog = document.activeElement?.closest('dialog[open]')" +
