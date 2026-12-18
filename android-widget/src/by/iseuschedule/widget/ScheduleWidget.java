@@ -14,6 +14,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.widget.ArrayAdapter;
@@ -62,7 +63,6 @@ public final class ScheduleWidget extends AppWidgetProvider {
     private static final int FLAG = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
 
     @Override public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
-        render(context);
         queueRefresh(context);
     }
 
@@ -95,10 +95,16 @@ public final class ScheduleWidget extends AppWidgetProvider {
 
     private static void queueRefresh(Context context) {
         JobScheduler scheduler = context.getSystemService(JobScheduler.class);
-        if (scheduler.getPendingJob(JOB) != null) return;
-        JobInfo job = new JobInfo.Builder(JOB, new ComponentName(context, Refresh.class))
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).build();
-        scheduler.schedule(job);
+        if (scheduler.getPendingJob(JOB) == null) {
+            JobInfo.Builder job = new JobInfo.Builder(JOB, new ComponentName(context, Refresh.class))
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY);
+            if (Build.VERSION.SDK_INT < 31 ||
+                    scheduler.schedule(job.setExpedited(true).build()) != JobScheduler.RESULT_SUCCESS) {
+                if (Build.VERSION.SDK_INT >= 31) job.setExpedited(false);
+                scheduler.schedule(job.build());
+            }
+        }
+        render(context);
     }
 
     private static final class Lesson {
@@ -201,7 +207,9 @@ public final class ScheduleWidget extends AppWidgetProvider {
         RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.schedule_widget);
         view.setTextViewText(R.id.current_title, current == null ?
                 (knownToday ? "Сейчас пар нет" : "Сейчас · нет данных") : "Сейчас · " + current.title);
-        view.setTextViewText(R.id.current_meta, current == null ? "" : caption(current, today));
+        boolean loading = context.getSystemService(JobScheduler.class).getPendingJob(JOB) != null;
+        view.setTextViewText(R.id.current_meta, current == null ?
+                (!knownToday && loading ? "Загрузка расписания…" : "") : caption(current, today));
         view.setTextViewText(R.id.next_title, next == null ? "Следующая · нет данных" : "Следующая · " + next.title);
         view.setTextViewText(R.id.next_meta, next == null ? "" : caption(next, today));
         Intent open = new Intent(context, Settings.class);
@@ -225,7 +233,7 @@ public final class ScheduleWidget extends AppWidgetProvider {
     private static String fetch(LocalDate monday) throws Exception {
         HttpURLConnection conn = (HttpURLConnection) new URL(SITE + "/api/week?date=" + monday).openConnection();
         conn.setConnectTimeout(8000);
-        conn.setReadTimeout(30000);
+        conn.setReadTimeout(50000);
         try {
             if (conn.getResponseCode() != 200) return null;
             try (InputStream input = conn.getInputStream(); ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
@@ -236,7 +244,10 @@ public final class ScheduleWidget extends AppWidgetProvider {
                 }
                 String data = new String(bytes.toByteArray(), StandardCharsets.UTF_8);
                 JSONObject week = new JSONObject(data);
-                return week.has(monday.toString()) ? data : null;
+                for (int day = 0; day < 7; day++) {
+                    if (week.optJSONArray(monday.plusDays(day).toString()) != null) return data;
+                }
+                return null;
             }
         } finally {
             conn.disconnect();
@@ -269,6 +280,7 @@ public final class ScheduleWidget extends AppWidgetProvider {
                 }
                 cleanup.apply();
                 jobFinished(params, false);
+                render(this);
             });
             return true;
         }
@@ -311,6 +323,17 @@ public final class ScheduleWidget extends AppWidgetProvider {
                 }
             });
             panel.addView(pin);
+            Button refresh = new Button(this);
+            refresh.setText("Обновить расписание");
+            refresh.setOnClickListener(v -> {
+                queueRefresh(this);
+                Toast.makeText(this, "Запрашиваю расписание", Toast.LENGTH_SHORT).show();
+            });
+            panel.addView(refresh);
+            if (AppWidgetManager.getInstance(this).getAppWidgetIds(component(this)).length > 0) {
+                LocalDate week = monday(LocalDate.now(MINSK));
+                if (!prefs.contains("week:" + week)) queueRefresh(this);
+            }
             Button web = new Button(this);
             web.setText("Открыть расписание");
             web.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(SITE))));
