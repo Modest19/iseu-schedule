@@ -1,0 +1,14 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="10dp" android:background="@drawable/widget_background">
+    <TextView android:id="@+id/current_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="Сейчас" android:textStyle="bold" android:textColor="#F4F4EF" android:textSize="14sp"
+        android:ellipsize="end" android:maxLines="2" />
+    <TextView android:id="@+id/current_meta" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="#D6D9D4" android:textSize="12sp" android:ellipsize="end" android:maxLines="1" />
+    <TextView android:id="@+id/next_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="6dp" android:text="Следующая" android:textStyle="bold" android:textColor="#F4F4EF"
+        android:textSize="14sp" android:ellipsize="end" android:maxLines="2" />
+    <TextView android:id="@+id/next_meta" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="#D6D9D4" android:textSize="12sp" android:ellipsize="end" android:maxLines="1" />
+</LinearLayout>
