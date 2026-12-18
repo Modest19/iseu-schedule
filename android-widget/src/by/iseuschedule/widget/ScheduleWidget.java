@@ -16,6 +16,8 @@ import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
+import android.view.View;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -58,7 +60,7 @@ public final class ScheduleWidget extends AppWidgetProvider {
     private static final String SITE = "https://iseu-schedule.onrender.com";
     private static final String BOUNDARY = "by.iseuschedule.widget.BOUNDARY";
     private static final int JOB = 6101;
-    private static final String[] PALETTE_KEYS = {"card", "ink", "line", "next"};
+    private static final String[] PALETTE_KEYS = {"card", "ink", "line", "next", "accent"};
     private static final int[] PALETTE_LIGHT = {0xFFFFFFFF, 0xFF16362C, 0xFFD4DFD5, 0xFFE4F2DC};
     private static final int[] PALETTE_DARK = {0xFF1C2A22, 0xFFE6EEE6, 0xFF34493A, 0xFF25432C};
     private static final ZoneId MINSK = ZoneId.of("Europe/Minsk");
@@ -170,18 +172,16 @@ public final class ScheduleWidget extends AppWidgetProvider {
         }
     }
 
-    private static Bitmap surface(int card, int line, int next) {
-        Bitmap image = Bitmap.createBitmap(360, 152, Bitmap.Config.ARGB_8888);
+    private static Bitmap surface(int width, int height, int radius, int fill, int border) {
+        Bitmap image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(image);
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        paint.setColor(card);
-        canvas.drawRoundRect(0, 0, 360, 152, 18, 18, paint);
-        paint.setColor(next);
-        canvas.drawRoundRect(5, 78, 355, 147, 12, 12, paint);
-        paint.setColor(line);
+        paint.setColor(fill);
+        canvas.drawRoundRect(0, 0, width, height, radius, radius, paint);
+        paint.setColor(border);
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(1);
-        canvas.drawRoundRect(0.5f, 0.5f, 359.5f, 151.5f, 18, 18, paint);
+        paint.setStrokeWidth(1.5f);
+        canvas.drawRoundRect(1, 1, width - 1, height - 1, radius, radius, paint);
         return image;
     }
 
@@ -193,12 +193,38 @@ public final class ScheduleWidget extends AppWidgetProvider {
         int ink = prefs.getInt("palette:ink", defaults[1]);
         int line = prefs.getInt("palette:line", defaults[2]);
         int next = prefs.getInt("palette:next", defaults[3]);
-        view.setImageViewBitmap(R.id.widget_surface, surface(card, line, next));
-        view.setInt(R.id.widget_divider, "setBackgroundColor", line);
+        int accent = prefs.getInt("palette:accent", night ? 0xFF689852 : 0xFF39734B);
+        view.setImageViewBitmap(R.id.current_surface, surface(360, 76, 15, card, line));
+        view.setImageViewBitmap(R.id.next_surface, surface(360, 76, 15, next, accent));
+        Bitmap roomPill = surface(144, 20, 6, card, accent);
+        view.setImageViewBitmap(R.id.current_room_surface, roomPill);
+        view.setImageViewBitmap(R.id.next_room_surface, roomPill);
         for (int id : new int[]{R.id.current_label, R.id.current_title, R.id.current_meta,
-                R.id.next_label, R.id.next_title, R.id.next_meta}) {
+                R.id.next_label, R.id.next_title, R.id.next_meta, R.id.current_countdown,
+                R.id.next_countdown, R.id.current_hint, R.id.next_hint, R.id.current_room, R.id.next_room}) {
             view.setTextColor(id, ink);
         }
+    }
+
+    private static void lessonFacts(RemoteViews view, Lesson lesson, LocalDate today, Instant now, boolean current) {
+        int time = current ? R.id.current_meta : R.id.next_meta;
+        int room = current ? R.id.current_room : R.id.next_room;
+        int roomPill = current ? R.id.current_room_pill : R.id.next_room_pill;
+        int timer = current ? R.id.current_countdown : R.id.next_countdown;
+        int hint = current ? R.id.current_hint : R.id.next_hint;
+        boolean hasRoom = lesson != null && !lesson.place.isEmpty();
+        boolean sameDay = lesson != null && lesson.day.equals(today);
+        view.setTextViewText(time, lesson == null ? "" : lesson.time);
+        view.setTextViewText(room, hasRoom ? lesson.place : "");
+        view.setViewVisibility(roomPill, hasRoom ? View.VISIBLE : View.GONE);
+        view.setViewVisibility(timer, sameDay ? View.VISIBLE : View.GONE);
+        view.setViewVisibility(hint, lesson != null && !sameDay ? View.VISIBLE : View.GONE);
+        view.setTextViewText(hint, lesson == null ? "" : lesson.day.equals(today.plusDays(1))
+                ? "Завтра" : DATE.format(lesson.day));
+        view.setChronometerCountDown(timer, true);
+        long remaining = lesson == null ? 0 : (current ? lesson.end : lesson.start).toEpochMilli() - now.toEpochMilli();
+        view.setChronometer(timer, SystemClock.elapsedRealtime() + Math.max(0, remaining),
+                current ? "Ещё %s" : "Через %s", sameDay);
     }
 
     private static void render(Context context) {
@@ -245,11 +271,12 @@ public final class ScheduleWidget extends AppWidgetProvider {
         themeWidget(context, prefs, view);
         view.setTextViewText(R.id.current_title, current == null ?
                 (knownToday ? "Пар нет" : "Нет данных") : current.title);
-        boolean loading = context.getSystemService(JobScheduler.class).getPendingJob(JOB) != null;
-        view.setTextViewText(R.id.current_meta, current == null ?
-                (!knownToday && loading ? "Загрузка расписания…" : "") : caption(current, today));
         view.setTextViewText(R.id.next_title, next == null ? "Нет данных" : next.title);
-        view.setTextViewText(R.id.next_meta, next == null ? "" : caption(next, today));
+        lessonFacts(view, current, today, now, true);
+        lessonFacts(view, next, today, now, false);
+        if (!knownToday && current == null && context.getSystemService(JobScheduler.class).getPendingJob(JOB) != null) {
+            view.setTextViewText(R.id.current_title, "Загрузка расписания…");
+        }
         Intent open = new Intent(context, Settings.class);
         view.setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(context, 0, open, FLAG));
         manager.updateAppWidget(widgets, view);
@@ -259,13 +286,18 @@ public final class ScheduleWidget extends AppWidgetProvider {
             if (lesson.start.isAfter(now) && lesson.start.isBefore(changeAt)) changeAt = lesson.start;
             if (lesson.end.isBefore(changeAt)) changeAt = lesson.end;
         }
-        context.getSystemService(AlarmManager.class).set(
-                AlarmManager.RTC, changeAt.toEpochMilli(), boundary(context));
-    }
-
-    private static String caption(Lesson lesson, LocalDate today) {
-        return (lesson.day.equals(today) ? "" : DATE.format(lesson.day) + " · ")
-                + lesson.time + (lesson.place.isEmpty() ? "" : " · " + lesson.place);
+        AlarmManager alarms = context.getSystemService(AlarmManager.class);
+        long when = changeAt.toEpochMilli();
+        PendingIntent update = boundary(context);
+        if (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()) {
+            try {
+                alarms.setExactAndAllowWhileIdle(AlarmManager.RTC, when, update);
+                return;
+            } catch (SecurityException ignored) {
+                // Android can revoke exact-alarm access between the check and scheduling.
+            }
+        }
+        alarms.setAndAllowWhileIdle(AlarmManager.RTC, when, update);
     }
 
     private static String fetch(LocalDate monday) throws Exception {
@@ -337,6 +369,7 @@ public final class ScheduleWidget extends AppWidgetProvider {
     public static final class Settings extends Activity {
         private static final String SITE_HOST = "iseu-schedule.onrender.com";
         private static final String ADD_WIDGET = "/_android-widget/add";
+        private static final String PRECISE_WIDGET = "/_android-widget/precise";
         private static final String READ_FILTERS =
                 "(() => {" +
                 "  const lab = document.querySelector('#subgroup button[aria-pressed=true]')?.dataset.group;" +
@@ -344,7 +377,8 @@ public final class ScheduleWidget extends AppWidgetProvider {
                 "  const palette = getComputedStyle(document.documentElement);" +
                 "  return [lab === '1' ? 1 : lab === '2' ? 2 : 0," +
                 "          teacher === 'english-turdeeva' ? 1 : teacher === 'english-nikitina' ? 2 : 0," +
-                "          ...['card','ink','line','next'].map(key => palette.getPropertyValue('--' + key).trim())];" +
+                "          ...['card','ink','line','next'].map(key => palette.getPropertyValue('--' + key).trim())," +
+                "          (palette.getPropertyValue('--accent-border') || palette.getPropertyValue('--leaf')).trim()];" +
                 "})()";
         private static final String ADD_BUTTON = (
                 "(() => {" +
@@ -356,12 +390,20 @@ public final class ScheduleWidget extends AppWidgetProvider {
                 "  button.textContent = 'Добавить виджет';" +
                 "  button.style.cssText = 'display:inline-grid;place-items:center;min-height:44px;padding:8px 11px;margin-inline-end:auto;border:1px solid var(--line);border-radius:12px;color:inherit;text-decoration:none';" +
                 "  button.addEventListener('click', () => {" +
-                "    const [lab, english, card, ink, line, next] = FILTERS;" +
-                "    button.href = '/_android-widget/add?' + new URLSearchParams({lab, english, card, ink, line, next});" +
+                "    const [lab, english, card, ink, line, next, accent] = FILTERS;" +
+                "    button.href = '/_android-widget/add?' + new URLSearchParams({lab, english, card, ink, line, next, accent});" +
                 "  });" +
                 "  actions.style.gap = '8px';" +
                 "  actions.style.flexWrap = 'wrap';" +
                 "  actions.prepend(button);" +
+                "  if (PRECISE) {" +
+                "    const precise = document.createElement('a');" +
+                "    precise.id = 'android-precise-widget';" +
+                "    precise.href = '/_android-widget/precise';" +
+                "    precise.style.cssText = button.style.cssText;" +
+                "    precise.textContent = 'Точное время виджета';" +
+                "    actions.prepend(precise);" +
+                "  }" +
                 "})()").replace("FILTERS", READ_FILTERS.trim());
         private static final String BACK =
                 "(() => {" +
@@ -398,8 +440,17 @@ public final class ScheduleWidget extends AppWidgetProvider {
                     if (!request.isForMainFrame()) return false;
                     Uri url = request.getUrl();
                     if (isSchedulePage(url)) {
-                        if (!ADD_WIDGET.equals(url.getPath())) return false;
+                        boolean precise = PRECISE_WIDGET.equals(url.getPath());
+                        if (!precise && !ADD_WIDGET.equals(url.getPath())) return false;
                         if (isSchedulePage(Uri.parse(view.getUrl() == null ? "" : view.getUrl()))) {
+                            if (precise) {
+                                if (request.hasGesture() && Build.VERSION.SDK_INT >= 31) {
+                                    Intent access = new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                            Uri.parse("package:" + getPackageName()));
+                                    try { startActivity(access); } catch (ActivityNotFoundException ignored) {}
+                                }
+                                return true;
+                            }
                             String[] colors = new String[PALETTE_KEYS.length];
                             for (int i = 0; i < colors.length; i++) colors[i] = url.getQueryParameter(PALETTE_KEYS[i]);
                             savePreferences(filter(url, "lab"), filter(url, "english"), colors);
@@ -419,7 +470,9 @@ public final class ScheduleWidget extends AppWidgetProvider {
 
                 @Override public void onPageFinished(WebView view, String url) {
                     if (isSchedulePage(Uri.parse(url))) {
-                        view.evaluateJavascript(ADD_BUTTON, null);
+                        AlarmManager alarms = getSystemService(AlarmManager.class);
+                        boolean offer = Build.VERSION.SDK_INT >= 31 && !alarms.canScheduleExactAlarms();
+                        view.evaluateJavascript(ADD_BUTTON.replace("PRECISE", Boolean.toString(offer)), null);
                         readPreferences();
                     }
                 }
@@ -507,6 +560,11 @@ public final class ScheduleWidget extends AppWidgetProvider {
                     savePreferences(values.getInt(0), values.getInt(1), colors);
                 } catch (Exception ignored) {}
             });
+        }
+
+        @Override protected void onResume() {
+            super.onResume();
+            render(this);
         }
 
         @Override protected void onPause() {
