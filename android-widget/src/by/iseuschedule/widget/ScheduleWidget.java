@@ -16,16 +16,15 @@ import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
-import android.view.Gravity;
-import android.widget.ArrayAdapter;
-import android.widget.Button;
-import android.widget.LinearLayout;
+import android.graphics.Color;
+import android.content.ActivityNotFoundException;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.window.OnBackInvokedDispatcher;
 import android.widget.RemoteViews;
-import android.widget.Spinner;
-import android.widget.TextView;
 import android.widget.Toast;
-import android.widget.AdapterView;
-import android.view.View;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -297,70 +296,160 @@ public final class ScheduleWidget extends AppWidgetProvider {
     }
 
     public static final class Settings extends Activity {
+        private static final String SITE_HOST = "iseu-schedule.onrender.com";
+        private static final String ADD_WIDGET = "/_android-widget/add";
+        private static final String READ_FILTERS =
+                "(() => {" +
+                "  const lab = document.querySelector('#subgroup button[aria-pressed=true]')?.dataset.group;" +
+                "  const teacher = document.querySelector('#english-teacher')?.selectedOptions[0]?.dataset.homeworkAudience;" +
+                "  return [lab === '1' ? 1 : lab === '2' ? 2 : 0," +
+                "          teacher === 'english-turdeeva' ? 1 : teacher === 'english-nikitina' ? 2 : 0];" +
+                "})()";
+        private static final String ADD_BUTTON =
+                "(() => {" +
+                "  const actions = document.querySelector('#schedule-settings .settings-actions');" +
+                "  if (!actions || document.getElementById('android-add-widget')) return;" +
+                "  const button = document.createElement('a');" +
+                "  button.id = 'android-add-widget';" +
+                "  button.href = '/_android-widget/add';" +
+                "  button.textContent = 'Добавить виджет';" +
+                "  button.style.cssText = 'display:inline-grid;place-items:center;min-height:44px;padding:8px 11px;margin-inline-end:auto;border:1px solid var(--line);border-radius:12px;color:inherit;text-decoration:none';" +
+                "  button.addEventListener('click', () => {" +
+                "    const [lab, english] = FILTERS;" +
+                "    button.href = '/_android-widget/add?lab=' + lab + '&english=' + english;" +
+                "  });" +
+                "  actions.style.gap = '8px';" +
+                "  actions.style.flexWrap = 'wrap';" +
+                "  actions.prepend(button);" +
+                "})()".replace("FILTERS", READ_FILTERS.trim());
+        private static final String BACK =
+                "(() => {" +
+                "  const dialog = document.activeElement?.closest('dialog[open]')" +
+                "    || Array.from(document.querySelectorAll('dialog[open]')).pop();" +
+                "  if (!dialog) return false;" +
+                "  if (dialog.requestClose) dialog.requestClose(); else dialog.close();" +
+                "  return true;" +
+                "})()";
+        private WebView website;
+
         @Override public void onCreate(Bundle saved) {
             super.onCreate(saved);
-            SharedPreferences prefs = settings(this);
-            LinearLayout panel = new LinearLayout(this);
-            panel.setOrientation(LinearLayout.VERTICAL);
-            panel.setGravity(Gravity.CENTER_HORIZONTAL);
-            int pad = Math.round(getResources().getDisplayMetrics().density * 24);
-            panel.setPadding(pad, pad * 2, pad, pad);
+            FrameLayout panel = new FrameLayout(this);
+            panel.setBackgroundColor(Color.rgb(25, 30, 27));
+            panel.setOnApplyWindowInsetsListener((view, insets) -> {
+                if (Build.VERSION.SDK_INT >= 30) {
+                    android.graphics.Insets edges = insets.getInsets(
+                            android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.ime());
+                    panel.setPadding(edges.left, edges.top, edges.right, edges.bottom);
+                }
+                return insets;
+            });
+            if (Build.VERSION.SDK_INT < 30) panel.setFitsSystemWindows(true);
+            website = new WebView(this);
+            website.setBackgroundColor(Color.rgb(25, 30, 27));
+            website.getSettings().setJavaScriptEnabled(true);
+            website.getSettings().setDomStorageEnabled(true);
+            website.getSettings().setAllowFileAccess(false);
+            website.getSettings().setAllowContentAccess(false);
+            website.getSettings().setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+            website.setWebViewClient(new WebViewClient() {
+                @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                    if (!request.isForMainFrame()) return false;
+                    Uri url = request.getUrl();
+                    if (isSchedulePage(url)) {
+                        if (!ADD_WIDGET.equals(url.getPath())) return false;
+                        if (isSchedulePage(Uri.parse(view.getUrl() == null ? "" : view.getUrl()))) {
+                            saveFilters(filter(url, "lab"), filter(url, "english"));
+                            addWidget();
+                        }
+                        return true;
+                    }
+                    if (request.hasGesture() && "https".equals(url.getScheme())) {
+                        try {
+                            startActivity(new Intent(Intent.ACTION_VIEW, url));
+                        } catch (ActivityNotFoundException ignored) {
+                            Toast.makeText(Settings.this, "Ссылка не открылась.", Toast.LENGTH_SHORT).show();
+                        }
+                    }
+                    return true;
+                }
 
-            TextView title = new TextView(this);
-            title.setText("Пары А61МФ1");
-            title.setTextSize(24);
-            panel.addView(title);
-            addSpinner(panel, prefs, "Подгруппа", "lab", new String[]{"Все", "1-я", "2-я"});
-            addSpinner(panel, prefs, "Английский", "english", new String[]{"Все", "Тюрдеева", "Никитина"});
-
-            Button pin = new Button(this);
-            pin.setText("Добавить виджет");
-            pin.setOnClickListener(v -> {
-                AppWidgetManager manager = AppWidgetManager.getInstance(this);
-                if (!manager.isRequestPinAppWidgetSupported() ||
-                        !manager.requestPinAppWidget(component(this), null, null)) {
-                    Toast.makeText(this, "Выбери «Пары А61МФ1» в меню виджетов Samsung.", Toast.LENGTH_LONG).show();
+                @Override public void onPageFinished(WebView view, String url) {
+                    if (isSchedulePage(Uri.parse(url))) view.evaluateJavascript(ADD_BUTTON, null);
                 }
             });
-            panel.addView(pin);
-            Button refresh = new Button(this);
-            refresh.setText("Обновить расписание");
-            refresh.setOnClickListener(v -> {
-                queueRefresh(this);
-                Toast.makeText(this, "Запрашиваю расписание", Toast.LENGTH_SHORT).show();
-            });
-            panel.addView(refresh);
-            if (AppWidgetManager.getInstance(this).getAppWidgetIds(component(this)).length > 0) {
-                LocalDate week = monday(LocalDate.now(MINSK));
-                if (!prefs.contains("week:" + week)) queueRefresh(this);
-            }
-            Button web = new Button(this);
-            web.setText("Открыть расписание");
-            web.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(SITE))));
-            panel.addView(web);
+            panel.addView(website, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
             setContentView(panel);
+            if (saved == null || website.restoreState(saved) == null) website.loadUrl(SITE + "/");
+            if (Build.VERSION.SDK_INT >= 33) {
+                getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                        OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::goBack);
+            }
+            AppWidgetManager manager = AppWidgetManager.getInstance(this);
+            if (manager.getAppWidgetIds(component(this)).length > 0) queueRefresh(this);
         }
 
-        private void addSpinner(LinearLayout panel, SharedPreferences prefs, String text, String key, String[] options) {
-            TextView label = new TextView(this);
-            label.setText(text);
-            panel.addView(label);
-            Spinner spinner = new Spinner(this);
-            spinner.setId(View.generateViewId());
-            label.setLabelFor(spinner.getId());
-            ArrayAdapter<String> choices = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, options);
-            choices.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-            spinner.setAdapter(choices);
-            spinner.setSelection(prefs.getInt(key, 0));
-            spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-                @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                    prefs.edit().putInt(key, position).apply();
-                    render(Settings.this);
-                }
+        private static boolean isSchedulePage(Uri url) {
+            return "https".equals(url.getScheme()) && SITE_HOST.equals(url.getHost())
+                    && (url.getPort() == -1 || url.getPort() == 443);
+        }
 
-                @Override public void onNothingSelected(AdapterView<?> parent) {}
+        private static int filter(Uri url, String key) {
+            String value = url.getQueryParameter(key);
+            return "1".equals(value) ? 1 : "2".equals(value) ? 2 : 0;
+        }
+
+        private void saveFilters(int lab, int english) {
+            SharedPreferences prefs = settings(this);
+            if (prefs.getInt("lab", 0) == lab && prefs.getInt("english", 0) == english) return;
+            prefs.edit().putInt("lab", lab).putInt("english", english).apply();
+            render(this);
+        }
+
+        private void addWidget() {
+            AppWidgetManager manager = AppWidgetManager.getInstance(this);
+            if (!manager.isRequestPinAppWidgetSupported() ||
+                    !manager.requestPinAppWidget(component(this), null, null)) {
+                Toast.makeText(this, "Выбери «Пары А61МФ1» в меню виджетов Samsung.", Toast.LENGTH_LONG).show();
+            }
+            queueRefresh(this);
+        }
+
+        private void goBack() {
+            website.evaluateJavascript(BACK, result -> {
+                if ("true".equals(result)) return;
+                if (website.canGoBack()) website.goBack();
+                else finish();
             });
-            panel.addView(spinner);
+        }
+
+        @Override public void onBackPressed() {
+            goBack();
+        }
+
+        @Override protected void onPause() {
+            String url = website.getUrl();
+            if (url != null && isSchedulePage(Uri.parse(url))) {
+                website.evaluateJavascript(READ_FILTERS, result -> {
+                    try {
+                        JSONArray filters = new JSONArray(result);
+                        saveFilters(filters.getInt(0), filters.getInt(1));
+                    } catch (Exception ignored) {}
+                });
+            }
+            super.onPause();
+        }
+
+        @Override protected void onSaveInstanceState(Bundle outState) {
+            website.saveState(outState);
+            super.onSaveInstanceState(outState);
+        }
+
+        @Override protected void onDestroy() {
+            ((android.view.ViewGroup) website.getParent()).removeView(website);
+            website.destroy();
+            super.onDestroy();
         }
     }
 }
