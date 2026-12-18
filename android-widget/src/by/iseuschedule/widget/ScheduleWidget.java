@@ -21,6 +21,7 @@ import android.view.View;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.content.res.ColorStateList;
 import android.graphics.Paint;
 import android.content.res.Configuration;
 import android.content.ActivityNotFoundException;
@@ -196,9 +197,13 @@ public final class ScheduleWidget extends AppWidgetProvider {
         int accent = prefs.getInt("palette:accent", night ? 0xFF689852 : 0xFF39734B);
         view.setImageViewBitmap(R.id.current_surface, surface(360, 76, 15, card, line));
         view.setImageViewBitmap(R.id.next_surface, surface(360, 76, 15, next, accent));
-        Bitmap roomPill = surface(144, 20, 6, card, accent);
-        view.setImageViewBitmap(R.id.current_room_surface, roomPill);
-        view.setImageViewBitmap(R.id.next_room_surface, roomPill);
+        if (Build.VERSION.SDK_INT >= 31) {
+            ColorStateList outline = ColorStateList.valueOf(accent);
+            for (int id : new int[]{R.id.current_room, R.id.next_room,
+                    R.id.current_countdown, R.id.next_countdown, R.id.current_hint, R.id.next_hint}) {
+                view.setColorStateList(id, "setBackgroundTintList", outline);
+            }
+        }
         for (int id : new int[]{R.id.current_label, R.id.current_title, R.id.current_meta,
                 R.id.next_label, R.id.next_title, R.id.next_meta, R.id.current_countdown,
                 R.id.next_countdown, R.id.current_hint, R.id.next_hint, R.id.current_room, R.id.next_room}) {
@@ -209,14 +214,13 @@ public final class ScheduleWidget extends AppWidgetProvider {
     private static void lessonFacts(RemoteViews view, Lesson lesson, LocalDate today, Instant now, boolean current) {
         int time = current ? R.id.current_meta : R.id.next_meta;
         int room = current ? R.id.current_room : R.id.next_room;
-        int roomPill = current ? R.id.current_room_pill : R.id.next_room_pill;
         int timer = current ? R.id.current_countdown : R.id.next_countdown;
         int hint = current ? R.id.current_hint : R.id.next_hint;
         boolean hasRoom = lesson != null && !lesson.place.isEmpty();
         boolean sameDay = lesson != null && lesson.day.equals(today);
         view.setTextViewText(time, lesson == null ? "" : lesson.time);
         view.setTextViewText(room, hasRoom ? lesson.place : "");
-        view.setViewVisibility(roomPill, hasRoom ? View.VISIBLE : View.GONE);
+        view.setViewVisibility(room, hasRoom ? View.VISIBLE : View.GONE);
         view.setViewVisibility(timer, sameDay ? View.VISIBLE : View.GONE);
         view.setViewVisibility(hint, lesson != null && !sameDay ? View.VISIBLE : View.GONE);
         view.setTextViewText(hint, lesson == null ? "" : lesson.day.equals(today.plusDays(1))
