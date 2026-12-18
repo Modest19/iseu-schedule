@@ -1,6 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="by.iseuschedule.widget">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <application android:label="Пары А61МФ1" android:icon="@android:drawable/ic_menu_my_calendar"
         android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false">
         <activity android:name=".ScheduleWidget$Settings" android:exported="true">
