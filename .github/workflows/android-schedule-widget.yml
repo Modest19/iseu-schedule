@@ -1,0 +1,48 @@
+name: Build Android schedule widget
+on:
+  push:
+    branches: [android-schedule-widget]
+    paths:
+      - 'android-widget/**'
+      - '.github/workflows/android-schedule-widget.yml'
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and verify APK
+        working-directory: android-widget
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME"
+          tools="$sdk/build-tools/35.0.0"
+          platform="$sdk/platforms/android-35/android.jar"
+          if [[ ! -x "$tools/aapt2" || ! -f "$platform" ]]; then
+            sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          fi
+          mkdir -p build/generated build/classes build/dex
+          "$tools/aapt2" compile --dir res -o build/resources.zip
+          "$tools/aapt2" link -I "$platform" --manifest AndroidManifest.xml --java build/generated \
+            -o build/resources.apk build/resources.zip
+          find src build/generated -name '*.java' -print0 | \
+            xargs -0 javac -encoding UTF-8 --release 8 -cp "$platform" -d build/classes
+          jar cf build/classes.jar -C build/classes .
+          "$tools/d8" --min-api 26 --lib "$platform" --output build/dex build/classes.jar
+          cp build/resources.apk build/unaligned.apk
+          zip -j -q build/unaligned.apk build/dex/classes.dex
+          "$tools/zipalign" -f 4 build/unaligned.apk build/aligned.apk
+          keytool -genkeypair -keystore build/preview.p12 -storetype PKCS12 \
+            -storepass android -keypass android -alias schedule-widget -keyalg RSA \
+            -keysize 2048 -validity 3650 -dname 'CN=ISEU Schedule Widget Preview'
+          "$tools/apksigner" sign --ks build/preview.p12 --ks-pass pass:android \
+            --out build/iseu-schedule-widget.apk build/aligned.apk
+          "$tools/apksigner" verify --verbose build/iseu-schedule-widget.apk
+          "$tools/aapt2" dump badging build/iseu-schedule-widget.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iseu-schedule-widget
+          path: android-widget/build/iseu-schedule-widget.apk
+          if-no-files-found: error
